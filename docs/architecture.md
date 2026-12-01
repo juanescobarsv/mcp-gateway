@@ -48,7 +48,7 @@ flowchart LR
   UI -- "decideApproval(), verifyChain()<br/>(library import)" --> APR
 ```
 
-One gateway process, one Next.js admin, one Postgres (ADR-002). The gateway core is a library; `packages/gateway` also ships the Node HTTP entry and the CLI (`serve`, `verify`, `demo`, `eval`, `bench`). The web app imports the library to decide approvals and verify the chain, so both processes run the same code path (ADR-005). The agent-facing protocol is MCP 2025-11-25, the revision SDK 1.32.2 implements (ADR-004).
+One gateway process, one Next.js admin, one Postgres (ADR-002). The gateway core is a library; `packages/gateway` also ships the Node HTTP entry and the CLI (`serve`, `verify`, `demo`, `eval`, `bench`, `sample`). The web app imports the library to decide approvals and verify the chain, so both processes run the same code path (ADR-005). The agent-facing protocol is MCP 2025-11-25, the revision SDK 1.32.2 implements (ADR-004).
 
 ## 2. Call pipeline (tools/call)
 
@@ -106,4 +106,4 @@ Red-team and eval suites live in `packages/gateway/evals` with fixed dev and hel
 
 ## 7. Deployment
 
-`docker compose up` starts postgres:18, a one-shot `setup` (roles, migrations, seed), `gateway` and `web`. Vercel hosts `apps/web` only, with Deployment Protection on; its Neon data comes from the replay agent run through the in-process gateway and is labelled sample data (ADR-019). Terraform is omitted (ADR-003).
+`docker compose up` starts postgres:18, a one-shot `setup` (roles, migrations, seed), `gateway` and `web`. Vercel hosts `apps/web` only, with Deployment Protection on; its Neon data comes from the replay agent run through the in-process gateway (`mcpgw sample`, ADR-205) and is labelled sample data (ADR-019). Terraform is omitted (ADR-003).

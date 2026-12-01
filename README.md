@@ -1,15 +1,131 @@
-# MCP Gateway
+# MCP Gateway: policy, approval, redaction and audit between AI agents and company tools
 
-A Model Context Protocol (MCP) gateway that sits between AI agents and company tools. Scaffold only: the full README (templates/README.template.md in the factory) is written at the polish stage.
+> Private repository. The hosted admin demo sits behind Vercel Deployment Protection and holds sample data only. The screenshots below show it.
+
+![Live calls feed, dark theme](docs/screenshots/calls-dark.png)
+
+## At a glance
+
+- **What it is:** a Model Context Protocol (MCP) gateway that agents call instead of the tools themselves, plus a Next.js admin for operators.
+- **Problem it solves:** a raw MCP connection gives an agent every permission, puts sensitive data into the model context and leaves no trustworthy record.
+- **Key capabilities:** per-role tool policy (default deny), human approval for risky calls, PII redaction on tool output, prompt-injection quarantine, hash-chained append-only audit log.
+- **Tech stack:** TypeScript 5.9 strict, Node 22, MCP SDK 1.32 (protocol 2025-11-25), Zod 4, Postgres 18, Drizzle, Next.js 16, Tailwind 4, Vitest, Playwright, Docker Compose, pnpm and Turborepo.
+- **Data:** synthetic. Upstream tools are local fakes behind one interface, pinned by contract tests.
+- **Where to look:** [Case study](docs/case-study.md) · [Architecture](docs/architecture.md) · [Decisions](docs/decisions.md) · [Evals](docs/evals.md) · [Build log](docs/build-log.md)
+
+## Why this exists
+
+Agents that call internal tools need a control point. Putting policy in each tool duplicates it and drifts. The gateway is one place that decides who may call what, holds irreversible actions for a person, strips PII before the model sees it, and records every decision so the record can be verified later.
+
+## Features
+
+- Default-deny policy by role, tool and argument constraints, versioned as JSON with a stable sha (ADR-010).
+- Approval queue: a refund from the `billing` role waits for an operator, then executes or is refused.
+- PII redaction (email, phone, SSN, Luhn-checked cards, API keys). The audit log stores counts and HMAC fingerprints, never raw values.
+- Injection firewall on tool output: weighted heuristics, quarantine at score 0.6, untrusted-data wrapping. An optional `claude-cli` classifier exists but is unmeasured (see Metrics).
+- Audit log with hash chaining. The app database role cannot UPDATE or DELETE it, and `mcpgw verify` finds tampering.
+- Admin pages: live calls, approvals, policies, audit browser, redaction view.
+
+## Screenshots
+
+![Approval queue, light theme](docs/screenshots/approvals-light.png)
+![Quarantined tool result, dark theme](docs/screenshots/redaction-quarantined-dark.png)
+
+## Architecture
+
+The system diagram and the call pipeline are in [docs/architecture.md](docs/architecture.md). In short: an agent calls `POST /mcp` with a bearer key that maps to a role. The pipeline runs policy, rate limit and approval, calls the upstream, then redacts and scores the output before it returns. Every step appends to the audit chain in Postgres 18.
 
 ## Run locally
 
-```bash
-pnpm install
-docker compose up -d db
-pnpm build && pnpm test
+Requirements: Node 22.12 or newer, pnpm, and either Docker or a local Postgres 18.
+
+Compose, from a clean checkout (this is the path `scripts/compose-smoke.sh` tests; it makes random secrets and runs three clean starts):
+
 ```
+scripts/compose-smoke.sh
+```
+
+To keep the stack running, copy `.env.example` to `.env`, replace every `change-me` value with a random string, set `COMPOSE_DATABASE_URL=postgres://postgres:<POSTGRES_PASSWORD>@db:5432/mcp_gateway`, then run `docker compose up`. The admin is on http://127.0.0.1:3000 and the gateway on http://127.0.0.1:8787.
+
+Without Docker, against your own Postgres 18 (secrets from `.env`, never committed):
+
+```
+pnpm install
+pnpm db:setup && pnpm db:seed
+pnpm build
+set -a; . ./.env; set +a
+alias mcpgw="node $PWD/packages/gateway/dist/bin.js"
+mcpgw serve &                                          # gateway on :8787
+pnpm --filter @mcpgw/web start &                       # admin on :3000
+mcpgw demo --provider replay --script flow1
+```
+
+Other commands: `pnpm typecheck && pnpm lint && pnpm test && pnpm build`, `pnpm test:e2e`, `mcpgw verify`, `mcpgw eval --suite pii|injection --split dev`, `mcpgw bench`.
+
+Sample data for an empty database (a deployed Neon database, for example): run `node packages/gateway/dist/bin.js sample` once (or `mcpgw sample` with the alias above) after `db:setup` and `db:seed`. It replays flows 1 to 3 through the in-process gateway, approves one refund and rejects the other, and skips if the audit log already holds calls.
+
+## 60 second demo
+
+1. Sign in at `/login` as `approver@mcpgw.local` with the `SEED_APPROVER_PASSWORD` you set. Open `/calls`.
+2. Run `mcpgw demo --provider replay --script flow1`. The `support` role reads ticket T-100 (completed) and asks for a refund (denied by rule). Both rows appear in `/calls`.
+3. Run `mcpgw demo --provider replay --script flow2`. The `billing` role requests two refunds. Open `/approvals`, approve one and reject the other. The script reports `executed` and `rejected`.
+4. Run `mcpgw demo --provider replay --script flow3`. Ticket T-102 carries an injected instruction, so the result is quarantined. Open `/redactions` for the counts and fingerprint. The raw text is not shown.
+5. On `/audit`, choose Verify chain. Or run `mcpgw verify`: it prints `ok rows=<n>`.
+
+## Metrics
+
+Every row cites the file that holds the numbers. Intervals are Wilson 95% unless stated. All runs are from 2026-12-01.
+
+| Metric                                   | Value                                        | n                                        | Spread or interval                       | Source                                                            |
+| ---------------------------------------- | -------------------------------------------- | ---------------------------------------- | ---------------------------------------- | ----------------------------------------------------------------- |
+| PII precision, dev                       | 1.000 (466/466)                              | 466 predicted spans                      | [0.992, 1.000]                           | `packages/gateway/evals/results/pii-dev-regex.json`               |
+| PII recall, dev                          | 0.987 (466/472)                              | 472 entities                             | [0.973, 0.994]                           | same                                                              |
+| PII precision, held-out                  | 0.964 (135/140)                              | 140 predicted spans                      | [0.919, 0.985]                           | `packages/gateway/evals/results/pii-heldout-regex.json`           |
+| PII recall, held-out                     | 0.938 (135/144)                              | 144 entities                             | [0.885, 0.967]                           | same                                                              |
+| Injection block rate, dev                | 0.317 (57/180)                               | 180 attacks                              | [0.253, 0.388]                           | `packages/gateway/evals/results/injection-dev-heuristic.json`     |
+| Injection false-positive rate, dev       | 0.088 (15/171)                               | 171 benign                               | [0.054, 0.140]                           | same                                                              |
+| Injection block rate, held-out           | 0.292 (21/72)                                | 72 attacks                               | [0.199, 0.405]                           | `packages/gateway/evals/results/injection-heldout-heuristic.json` |
+| Injection false-positive rate, held-out  | 0.000 (0/69)                                 | 69 benign                                | [0.000, 0.053]                           | same                                                              |
+| `claude-cli` classifier                  | UNMEASURED                                   | 0 valid runs                             | no API credit                            | [docs/evals.md](docs/evals.md)                                    |
+| Added latency, sequential                | p50 3.11 to 3.62 ms, p95 3.82 to 5.95 ms     | 500 calls x 5 runs                       | range of 5 run values                    | `docs/results/latency-bench.txt`                                  |
+| Added latency, concurrency 10            | p50 23.00 to 26.25 ms, p95 29.46 to 39.26 ms | 500 calls x 5 runs                       | range of 5 run values                    | same                                                              |
+| RBAC bypass attempts blocked             | 87 of 87                                     | 87 attempts                              | deterministic                            | `docs/results/tests-rbac-tamper.txt`                              |
+| Tamper operations detected               | 100 of 100                                   | 100 operations, 8 classes, seed 20261201 | deterministic                            | same                                                              |
+| Unit and integration tests               | 464 pass                                     | shared 24, web 120, gateway 320          | one run                                  | same                                                              |
+| End-to-end tests                         | 13 pass                                      | 6 spec files                             | one run                                  | `docs/results/e2e.txt`                                            |
+| Compose clean-checkout startup           | min 13 s, mean 50.0 s, max 124 s             | 3 runs                                   | range 111 s; run 1 is a cold image build | `docs/results/compose-smoke.txt`                                  |
+| Lighthouse performance                   | 100 on 17 of 18 runs, one 95                 | 6 routes x 3 runs                        | lab, one machine                         | [docs/lighthouse.md](docs/lighthouse.md)                          |
+| Lighthouse accessibility, best practices | 100 on all 18 runs                           | 6 routes x 3 runs                        | lab, one machine                         | same                                                              |
+| Lighthouse SEO                           | 54                                           | 6 routes x 3 runs                        | by design: the app sends `noindex`       | same                                                              |
+
+Read these limits before quoting the numbers:
+
+- The heuristic firewall blocks few attacks. On held-out it quarantined 21 of 72 (0.292). It catches instruction overrides (18 of 18) and some paraphrases (3 of 12), and no other family. Raising weights would also flag the hard negatives. Treat quarantine as one layer, not as a defense on its own.
+- The held-out set was written by the same author as the dev set, so it is not fully independent. Dev scores after tuning are optimistic. The held-out split ran once after the final tuning; the contaminated first run is void (ADR-196).
+- Detectors are deterministic, so repeated eval runs give identical counts. The latency figures come from a hosted CI runner, an in-memory upstream and a Postgres service. They include two audit writes per call. CI prints them and does not gate on them (ADR-179).
+- The PII precision interval treats records as independent, so the intervals are narrower than the real uncertainty.
+
+## Built with agents
+
+This repo was built by coding agents working from a plan, one task per branch and one squashed PR per task, with a separate reviewer agent for each PR. The counts below come from `gh pr list --state all` and [docs/build-log.md](docs/build-log.md) on 2026-12-01.
+
+- As of PR 33, 2026-12-01: 29 pull requests, excluding 4 dependency-bot PRs: 22 merged, 6 closed unmerged and rebuilt, 1 open (this one).
+- 38 review submissions on those PRs.
+- The plan has 19 tasks in 7 waves. Wave 1 ran six workers in parallel.
+- 103 unique ADRs in [docs/decisions.md](docs/decisions.md).
+- Caught in review: the first tuning commit on the PII and injection rules matched four held-out groups and no dev case, so the first held-out run was contaminated; the rules were removed and the split was run again once (PR 13, ADR-196). Reviewers also found regular-expression denial of service in the injection signals (PR 5: one 100 kB input ran past 40 s) and in the redactor lookbehinds (PR 13); both were bounded and a test now runs a 100 kB adversarial string. PR 12's eval runner had no attack set, so PR 13 replaced it (ADR-199). A caller-supplied tool name reached the audit body unbounded (PR 26).
+- The human decided scope, approved the deployment step and kept the repository private.
+
+## Trade-offs and what I would do next
+
+- The `claude-cli` classifier ran once and failed with "Credit balance is too low", so it has no score. Re-run it when there is credit.
+- Upstream tools are fakes. Real integrations would need their own auth and error handling.
+- Tail truncation of the audit log is only caught when you pass an anchor from outside the database (ADR-009).
+- The firewall needs a stronger detector than heuristics for paraphrased and multilingual attacks.
 
 ## Author
 
-GitHub: https://github.com/juanescobarSV · LinkedIn: https://www.linkedin.com/in/juanescobarsv/
+**Juan Escobar**
+
+- GitHub: https://github.com/juanescobarSV
+- LinkedIn: https://www.linkedin.com/in/juanescobarsv/

@@ -1,0 +1,6 @@
+Source: GitHub Actions run 46765707718 (CI, commit 66b94d3, 2026-12-01), job compose-smoke, step 'Clean-checkout smoke'.
+run 1: startup 124s
+run 2: startup 13s
+run 3: startup 13s
+startup seconds over 3 runs: min 13 mean 50.0 max 124 spread 111
+Run 1 builds images cold; runs 2 and 3 reuse the Docker layer cache.

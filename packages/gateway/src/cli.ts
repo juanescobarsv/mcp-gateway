@@ -19,6 +19,7 @@ import {
   type Run,
 } from "./firewall/index.js";
 import { demoCommand } from "./demo/index.js";
+import { sampleCommand } from "./sample/command.js";
 import { serve } from "./server/serve.js";
 
 const AnchorArg = z
@@ -135,6 +136,14 @@ export async function main(
       return 3;
     }
   }
+  if (command === "sample") {
+    try {
+      return await sampleCommand(env, write);
+    } catch (error) {
+      write(`error: ${error instanceof Error ? error.message : "unknown"}`);
+      return 3;
+    }
+  }
   if (command === "demo") {
     try {
       return await demoCommand(rest, env, write);
@@ -144,7 +153,7 @@ export async function main(
     }
   }
   console.error(
-    "usage: mcpgw verify [--anchor <seq>:<hash>] | mcpgw serve | mcpgw eval --suite pii|injection --split dev|heldout [--classifier claude-cli] | mcpgw demo --provider replay|claude-cli --script flow1|flow2|flow3 [--gateway-url <url>] | mcpgw bench [--calls 500] [--concurrency 10] [--runs 5] (appends audit rows to DATABASE_URL, use a scratch database)",
+    "usage: mcpgw verify [--anchor <seq>:<hash>] | mcpgw serve | mcpgw eval --suite pii|injection --split dev|heldout [--classifier claude-cli] | mcpgw demo --provider replay|claude-cli --script flow1|flow2|flow3 [--gateway-url <url>] | mcpgw sample (replay flows 1 to 3 in-process, once) | mcpgw bench [--calls 500] [--concurrency 10] [--runs 5] (appends audit rows to DATABASE_URL, use a scratch database)",
   );
   return 2;
 }

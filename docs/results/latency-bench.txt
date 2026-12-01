@@ -1,0 +1,15 @@
+Source: GitHub Actions run 46765707718 (CI, commit 66b94d3, 2026-12-01), job verify, step 'Latency bench'.
+GitHub-hosted runner, Postgres 18 service. Informational, not gated (ADR-179).
+bench tool=tickets_list calls=500 runs=5 unit=ms (in-process gateway vs direct in-memory upstream, added = gateway - direct per percentile)
+run=1 concurrency=1 direct_p50=0.04 gateway_p50=3.66 added_p50=3.62 added_p95=5.95 upstream_p50=0.07 gateway_overhead_p50=2.19
+run=1 concurrency=10 direct_p50=0.17 gateway_p50=26.42 added_p50=26.25 added_p95=36.38 upstream_p50=0.05 gateway_overhead_p50=13.33
+run=2 concurrency=1 direct_p50=0.01 gateway_p50=3.31 added_p50=3.30 added_p95=4.43 upstream_p50=0.05 gateway_overhead_p50=2.01
+run=2 concurrency=10 direct_p50=0.10 gateway_p50=24.72 added_p50=24.63 added_p95=37.73 upstream_p50=0.05 gateway_overhead_p50=12.82
+run=3 concurrency=1 direct_p50=0.02 gateway_p50=3.19 added_p50=3.18 added_p95=3.82 upstream_p50=0.05 gateway_overhead_p50=1.94
+run=3 concurrency=10 direct_p50=0.17 gateway_p50=23.56 added_p50=23.40 added_p95=32.06 upstream_p50=0.05 gateway_overhead_p50=12.32
+run=4 concurrency=1 direct_p50=0.01 gateway_p50=3.15 added_p50=3.14 added_p95=4.36 upstream_p50=0.05 gateway_overhead_p50=1.91
+run=4 concurrency=10 direct_p50=0.09 gateway_p50=23.25 added_p50=23.16 added_p95=29.46 upstream_p50=0.05 gateway_overhead_p50=12.17
+run=5 concurrency=1 direct_p50=0.01 gateway_p50=3.12 added_p50=3.11 added_p95=4.00 upstream_p50=0.04 gateway_overhead_p50=1.90
+run=5 concurrency=10 direct_p50=0.08 gateway_p50=23.08 added_p50=23.00 added_p95=39.26 upstream_p50=0.04 gateway_overhead_p50=12.06
+spread concurrency=1 runs=5 added_p50 min=3.11 max=3.62 range=0.52 | added_p95 min=3.82 max=5.95 range=2.13
+spread concurrency=10 runs=5 added_p50 min=23.00 max=26.25 range=3.25 | added_p95 min=29.46 max=39.26 range=9.80

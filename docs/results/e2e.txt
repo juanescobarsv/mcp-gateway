@@ -1,0 +1,3 @@
+Source: GitHub Actions run 46767208462 (CI, commit 4c27e5e, 2026-12-01), job e2e, step 'pnpm --filter @mcpgw/web test:e2e'.
+  13 passed (33.5s)
+Specs: flow1-deny, flow2-approval, flow3-quarantine, auth, a11y (6 routes, light and dark), screenshots.

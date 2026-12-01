@@ -1,0 +1,16 @@
+Source: GitHub Actions run 46765707718 (CI, commit 66b94d3, 2026-12-01), job verify, step 'Run pnpm test'.
+ shared: Test Files  3 passed (3) | Tests  24 passed (24)
+ web: Test Files  23 passed (23) | Tests  120 passed (120)
+ gateway: Test Files  17 passed (17) | Tests  320 passed (320)
+rbac attempts tried=87 blocked=87 allowed=0
+stdout | src/audit/tamper.test.ts > audit tamper suite on Postgres > detects 100 random operations across 8 classes at the right seq
+tamper seed=20261201 operations=100
+body-edit          injected=13 detected=13 controls_ok=13
+rehash-edit        injected=13 detected=13 controls_ok=13
+middle-delete      injected=13 detected=13 controls_ok=13
+row-swap           injected=13 detected=13 controls_ok=13
+forged-insert      injected=12 detected=12 controls_ok=12
+tail-truncation    injected=12 detected=12 controls_ok=12
+column-edit        injected=12 detected=12 controls_ok=12
+noncanonical-body  injected=12 detected=12 controls_ok=12
+
