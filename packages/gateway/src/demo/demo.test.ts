@@ -257,6 +257,33 @@ describe("runClaudeCli", () => {
     }
   });
 
+  it("passes exactly the pinned flags: no built-in tools, strict mcp, gateway tools only", async () => {
+    const seen: { cmd: string; args: string[] }[] = [];
+    const run = (cmd: string, args: string[]) => {
+      seen.push({ cmd, args });
+      return Promise.resolve("done");
+    };
+    await runClaudeCli(
+      script,
+      { gatewayUrl: "http://127.0.0.1:8787", tokens: { support: tok(), billing: tok() }, run },
+      () => undefined,
+    );
+    expect(seen.length).toBeGreaterThan(0);
+    for (const { cmd, args } of seen) {
+      expect(cmd).toBe("claude");
+      expect(args).toEqual([
+        "-p",
+        "--mcp-config",
+        configPath(args),
+        "--strict-mcp-config",
+        "--tools",
+        "",
+        "--allowedTools",
+        "mcp__gateway",
+      ]);
+    }
+  });
+
   it("removes the config and reports failure when the run throws", async () => {
     let file = "";
     const run = (_c: string, args: string[]) => {

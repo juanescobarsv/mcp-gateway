@@ -43,3 +43,4 @@ timestamp	phase	decision	why	evidence	result
 2026-12-01T23:00:00Z	T18	specs run the replay agent against the real stack, serial, DB dropped and rebuilt in CI only	audit_events rejects TRUNCATE so a schema drop is the only reset	docs/decisions.md ADR-185..189	ok
 2026-12-01T23:00:00Z	harden	no budget guard; record ADR instead	no server path calls a model (selectClassifier has no caller), spend only via manual CLI flags	packages/gateway/src/firewall/classifier.ts, docs/decisions.md ADR-200	ok
 2026-12-01T23:00:00Z	harden	axe in Playwright, OG from tokens, public /opengraph-image	no serious or critical findings on 6 routes x 2 themes	docs/decisions.md ADR-201, ADR-202	ok
+2026-12-01T23:30:00Z	harden	bound args and reject NUL or lone surrogates before storage; generic handler errors	jsonb insert of NUL args rolled back the decision row with 0 audit rows; SDK relays error.message	PR 30, docs/decisions.md ADR-210, ADR-211	ok

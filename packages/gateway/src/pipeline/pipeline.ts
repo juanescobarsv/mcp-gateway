@@ -4,6 +4,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   ToolCallRequestSchema,
+  BoundedArgsSchema,
   canonicalJson,
   schema,
   type AuditBody,
@@ -60,14 +61,12 @@ async function recordDecision(
   deps: PipelineDeps,
   base: AuditBody,
   ctx: CallContext,
-  argsFp: string,
+  argsFp: string | undefined,
   initial: PolicyDecision,
 ): Promise<Decided> {
   return deps.db.transaction(async (tx: AuditTx) => {
     let decision = initial;
-    await tx.execute(
-      sql`select set_config('lock_timeout', ${`${AUDIT_LOCK_TIMEOUT_MS}ms`}, true)`,
-    );
+    await tx.execute(sql`select set_config('lock_timeout', ${`${AUDIT_LOCK_TIMEOUT_MS}ms`}, true)`);
     if (decision.effect !== "deny" && decision.rateLimitPerMinute) {
       await tx.execute(
         sql`select pg_advisory_xact_lock(${RATE_LOCK_NAMESPACE}, hashtext(${`${ctx.role}:${ctx.tool}`}))`,
@@ -149,7 +148,8 @@ export async function handleCall(input: CallContext, deps: PipelineDeps): Promis
     tool: ctx.tool,
     policy: { version: deps.policy.version, sha: deps.policySha },
   };
-  const argsFp = fingerprint(deps.hmacKey, ctx.args);
+  const within = BoundedArgsSchema.safeParse(ctx.args).success;
+  const argsFp = within ? fingerprint(deps.hmacKey, ctx.args) : "";
   const unavailable: CallOutcome = {
     status: "denied",
     traceId,
@@ -163,8 +163,14 @@ export async function handleCall(input: CallContext, deps: PipelineDeps): Promis
       deps,
       base,
       ctx,
-      argsFp,
-      decide(deps.policy, ctx.role, ctx.tool, ctx.args),
+      argsFp || undefined,
+      within
+        ? decide(deps.policy, ctx.role, ctx.tool, ctx.args)
+        : {
+            effect: "deny",
+            ruleId: "args.rejected",
+            reason: "arguments rejected: too large, too deeply nested, or unstorable text",
+          },
     );
   } catch (error) {
     log.error("audit append failed", errorFields(error));

@@ -434,3 +434,11 @@ The web app imports no model client. The gateway server builds with the heuristi
 ## ADR-202 The OG image is generated at build from the dark tokens (2026-12-01)
 
 `opengraph-image.tsx` uses `next/og` (bundled, no network) and prerenders to a static PNG. Colors come from `lib/og-tokens.ts`, and a test pins them to tokens.css. The route is public in the proxy matcher because link unfurlers carry no session; the image holds no data.
+
+## ADR-210 Tool-call args are bounded and checked before storage (2026-12-01)
+
+`BoundedArgsSchema` caps args at depth 32 and 10,000 nodes and rejects NUL and lone surrogates in any key or value. The check is iterative, so depth cannot overflow the stack. Over-bound calls get an audited `args.rejected` deny with no `argsFp` and no stored args. A NUL or lone surrogate would otherwise fail the jsonb insert of `approvals.args` and roll back the decision row, leaving no audit. The limits are constants, not config.
+
+## ADR-211 The tools/call handler never returns error text (2026-12-01)
+
+Every throw in the `tools/call` handler, including `handleCall` and the approval status lookup, becomes `internal error (trace <id>)`. The log line carries only the error name and code, never the message, SQL or params. The MCP SDK relays `error.message` to the caller, so an uncaught throw leaks it.

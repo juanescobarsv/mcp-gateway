@@ -227,6 +227,12 @@ describe("spawnRun", () => {
     ).rejects.toThrow("classifier output too large");
   }, 10_000);
 
+  it("rejects when the child exits non-zero", async () => {
+    await expect(
+      spawnRun(process.execPath, ["-e", "process.stdout.write('{}');process.exit(3)"], "", 5000),
+    ).rejects.toThrow("exited with code 3");
+  }, 10_000);
+
   it("rejects when the command is missing", async () => {
     await expect(spawnRun("mcpgw-no-such-binary", [], "", 2000)).rejects.toThrow();
   }, 10_000);

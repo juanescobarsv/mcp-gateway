@@ -46,6 +46,7 @@ describe.skipIf(!dbAvailable)("MCP server on Postgres", () => {
   let gw: Gateway;
   let base: string;
   let close: () => Promise<void>;
+  const logs: string[] = [];
   const { policy, sha } = loadPolicy(POLICY_PATH);
   const tokens = {
     support: token(),
@@ -113,7 +114,12 @@ describe.skipIf(!dbAvailable)("MCP server on Postgres", () => {
       hmacKey: randomBytes(16).toString("hex"),
       logger: createLogger({ write: () => undefined }),
     });
-    const server = createHttpServer({ gateway: gw, db: t.app.db, policy });
+    const server = createHttpServer({
+      gateway: gw,
+      db: t.app.db,
+      policy,
+      logger: createLogger({ write: (l) => logs.push(l) }),
+    });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
     close = () => new Promise((resolve) => server.close(() => resolve()));
@@ -337,6 +343,105 @@ describe.skipIf(!dbAvailable)("MCP server on Postgres", () => {
       expect(await events("policy.loaded")).toHaveLength(2);
       await expect(bootstrapPolicy(t.app.db, policy, "0".repeat(64))).rejects.toThrow(/sha/);
       expect(await events("policy.loaded")).toHaveLength(2);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "denies and audits arguments nested far beyond the bound, without raw text or a stack error",
+    async () => {
+      const before = (await events("call.decided")).length;
+      const deep = `${"[".repeat(20_000)}${"]".repeat(20_000)}`;
+      const raw = JSON.stringify({
+        jsonrpc: "2.0",
+        id: 8,
+        method: "tools/call",
+        params: { name: "tickets_get", arguments: { id: "@@" } },
+      }).replace('"@@"', deep);
+      const bad = await fetch(`${base}/mcp`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+          authorization: `Bearer ${tokens.support}`,
+        },
+        body: raw,
+      });
+      const body = await bad.text();
+      expect(body).not.toContain("Maximum call stack");
+      expect(body).toContain("args.rejected");
+      const decided = (await events("call.decided")).slice(before);
+      const mine = decided.filter((e) => e.ruleId === "args.rejected");
+      expect(mine).toHaveLength(1);
+      expect(mine[0]).toMatchObject({ effect: "deny", tool: "tickets_get" });
+      expect(mine[0]?.argsFp).toBeUndefined();
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "returns a generic error with a trace id when the approval lookup fails, never SQL",
+    async () => {
+      const client = await connect(tokens.support);
+      await t.owner.pool.query("ALTER TABLE approvals RENAME TO approvals_gone");
+      let res: unknown;
+      try {
+        res = await client.callTool({
+          name: "gateway_approval_status",
+          arguments: { approval_id: "5f0e3a8a-3d0b-4b86-9a0e-2f4f1c1d9c11" },
+        });
+      } finally {
+        await t.owner.pool.query("ALTER TABLE approvals_gone RENAME TO approvals");
+        await client.close();
+      }
+      const text = textOf(res);
+      expect((res as { isError?: boolean }).isError).toBe(true);
+      expect(text).toMatch(/internal error \(trace [0-9a-f-]{36}\)/);
+      expect(text.toLowerCase()).not.toContain("select");
+      expect(text).not.toContain("approvals");
+      const failed = logs.filter((l) => l.includes("tools/call failed"));
+      expect(failed).toHaveLength(1);
+      expect(JSON.parse(failed[0] ?? "{}")).toMatchObject({ error: "Error", code: "42P01" });
+      expect(failed[0]).not.toContain("approvals");
+      expect(failed[0]).not.toContain("Failed query");
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "turns a throw from handleCall into a generic error with a trace id and no message",
+    async () => {
+      const lines: string[] = [];
+      const throwing = createHttpServer({
+        gateway: {
+          ...gw,
+          catalog: gw.catalog,
+          handleCall: () => {
+            throw new Error("boom select secret_value");
+          },
+        },
+        db: t.app.db,
+        policy,
+        logger: createLogger({ write: (l) => lines.push(l) }),
+      });
+      await new Promise<void>((resolve) => throwing.listen(0, "127.0.0.1", resolve));
+      const url = `http://127.0.0.1:${(throwing.address() as AddressInfo).port}`;
+      try {
+        const client = new Client({ name: "test", version: "0.0.0" });
+        await client.connect(
+          new StreamableHTTPClientTransport(new URL(`${url}/mcp`), {
+            requestInit: { headers: { authorization: `Bearer ${tokens.support}` } },
+          }),
+        );
+        const res = await client.callTool({ name: "tickets_get", arguments: { id: "T-100" } });
+        await client.close();
+        expect((res as { isError?: boolean }).isError).toBe(true);
+        expect(textOf(res)).toMatch(/^internal error \(trace [0-9a-f-]{36}\)$/);
+        expect(lines.join("\n")).not.toContain("secret_value");
+        expect(lines.some((l) => l.includes("tools/call failed"))).toBe(true);
+      } finally {
+        await new Promise<void>((resolve) => throwing.close(() => resolve()));
+      }
     },
     TIMEOUT,
   );

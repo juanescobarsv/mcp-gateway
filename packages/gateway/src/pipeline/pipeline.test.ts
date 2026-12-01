@@ -12,7 +12,7 @@ import { loadPolicy, type PolicyFile } from "../policy/index.js";
 import { createUpstreams } from "../upstreams/index.js";
 import { inMemoryUpstream, text } from "../upstreams/types.js";
 import { createGateway, type Gateway } from "./gateway.js";
-import { RATE_LOCK_NAMESPACE } from "./pipeline.js";
+import { RATE_LOCK_NAMESPACE, executeCall } from "./pipeline.js";
 
 const TIMEOUT = 30_000;
 const POLICY_PATH = fileURLToPath(new URL("../../policies/v1.json", import.meta.url));
@@ -583,6 +583,74 @@ describe.skipIf(!dbAvailable)("call pipeline on Postgres", () => {
       const v = await verifyChain(t.app.db);
       expect(v.ok).toBe(true);
       if (v.ok) expect(v.rows).toBeGreaterThan(5);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "settle refuses an approval that is not in approved state",
+    async () => {
+      await t.reset();
+      const pending = await call("billing", "billing_refund", { customer_id: "1", amount: 5 });
+      expect(pending.status).toBe("pending_approval");
+      if (pending.status !== "pending_approval") return;
+      const out = await executeCall(
+        {
+          db: t.app.db,
+          policy,
+          policySha: sha,
+          hmacKey,
+          tools: new Map(),
+          classifier: heuristicClassifier,
+          logger,
+          approvalTtlMs: 1000,
+          upstreamTimeoutMs: 1000,
+          maxOutputChars: 1000,
+        },
+        { agentKeyId: keyId, role: "billing", tool: "billing_refund", args: {} },
+        {
+          v: 1,
+          kind: "approval.executed",
+          at: new Date().toISOString(),
+          traceId: pending.traceId,
+          actor: { type: "agent", keyId, role: "billing" },
+          tool: "billing_refund",
+          approvalId: pending.approvalId,
+        },
+        "fp",
+        { effect: "allow", ruleId: "x", reason: "approved" },
+        performance.now(),
+      );
+      expect(out).toMatchObject({ status: "denied", ruleId: "audit.unavailable" });
+      const [row] = await t.owner.db
+        .select()
+        .from(schema.approvals)
+        .where(eq(schema.approvals.id, pending.approvalId));
+      expect(row?.status).toBe("pending");
+    },
+    TIMEOUT,
+  );
+
+  const badStrings: [string, Record<string, unknown>][] = [
+    ["NUL in a value", { title: "a\u0000b" }],
+    ["NUL in a key", { "a\u0000b": "x" }],
+    ["lone high surrogate in a value", { title: "a\uD800b" }],
+    ["lone low surrogate in a key", { "a\uDC00b": "x" }],
+    ["NUL in a nested array value", { items: [{ deep: ["a\u0000b"] }] }],
+  ];
+
+  it.each(badStrings)(
+    "denies and audits a needs_approval call with %s, without raw args or an approval row",
+    async (_name, args) => {
+      const approvals = await tally(schema.approvals);
+      const out = await call("ops", "github_create_issue", args);
+      expect(out).toMatchObject({ status: "denied", ruleId: "args.rejected" });
+      const decided = await forTrace("call.decided", out.traceId);
+      expect(decided).toHaveLength(1);
+      expect(decided[0]?.json).toMatchObject({ effect: "deny", ruleId: "args.rejected" });
+      expect(decided[0]?.json.argsFp).toBeUndefined();
+      expect(decided[0]?.body).not.toContain("\\u0000");
+      expect(await tally(schema.approvals)).toBe(approvals);
     },
     TIMEOUT,
   );

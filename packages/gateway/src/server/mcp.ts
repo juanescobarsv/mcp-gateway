@@ -7,9 +7,10 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
-import { schema, type CallOutcome, type Db } from "@mcpgw/shared";
+import { randomUUID } from "node:crypto";
+import { createLogger, schema, type CallOutcome, type Db, type Logger } from "@mcpgw/shared";
 import type { Gateway } from "../pipeline/gateway.js";
-import { CallContextSchema } from "../pipeline/pipeline.js";
+import { CallContextSchema, errorFields } from "../pipeline/pipeline.js";
 import type { PolicyFile } from "../policy/index.js";
 import type { AgentIdentity } from "./auth.js";
 
@@ -32,6 +33,7 @@ export interface McpDeps {
   gateway: Gateway;
   db: Db;
   policy: PolicyFile;
+  logger?: Logger;
 }
 
 const reply = (body: unknown, isError = false): CallToolResult => ({
@@ -99,19 +101,28 @@ export function buildMcpServer(deps: McpDeps, identity: AgentIdentity): Server {
     tools: [...deps.gateway.catalog.filter((tool) => callable.has(tool.name)), APPROVAL_TOOL_DEF],
   }));
 
+  const logger = deps.logger ?? createLogger();
+
   server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
-    if (params.name === APPROVAL_TOOL) return approvalStatus(deps, identity, params.arguments);
-    if (!TOOL_NAME.test(params.name)) return reply("error: unknown tool", true);
     const traceId = z.string().safeParse(params._meta?.traceparent).data;
-    const parsed = CallContextSchema.safeParse({
-      agentKeyId: identity.keyId,
-      role: identity.role,
-      tool: params.name,
-      args: params.arguments ?? {},
-      traceId: traceId ? TRACEPARENT.exec(traceId)?.[1] : undefined,
-    });
-    if (!parsed.success) return reply("error: invalid tool call request", true);
-    return render(await deps.gateway.handleCall(parsed.data));
+    const trace = (traceId ? TRACEPARENT.exec(traceId)?.[1] : undefined) ?? randomUUID();
+    try {
+      if (params.name === APPROVAL_TOOL)
+        return await approvalStatus(deps, identity, params.arguments);
+      if (!TOOL_NAME.test(params.name)) return reply("error: unknown tool", true);
+      const parsed = CallContextSchema.safeParse({
+        agentKeyId: identity.keyId,
+        role: identity.role,
+        tool: params.name,
+        args: params.arguments ?? {},
+        traceId: trace,
+      });
+      if (!parsed.success) return reply("error: invalid tool call request", true);
+      return render(await deps.gateway.handleCall(parsed.data));
+    } catch (error) {
+      logger.child(trace).error("tools/call failed", errorFields(error));
+      return reply(`internal error (trace ${trace})`, true);
+    }
   });
 
   return server;

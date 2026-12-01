@@ -18,6 +18,9 @@ import {
   ServeEnvSchema,
   synthSecret,
   verifyPassword,
+  BoundedArgsSchema,
+  MAX_ARGS_DEPTH,
+  MAX_ARGS_NODES,
 } from "./index.js";
 
 const counts = { email: 1, phone: 0, ssn: 0, card: 0, apiKey: 2 };
@@ -77,6 +80,58 @@ describe("contracts", () => {
       expect(() => schema.parse(invalid)).toThrow();
     },
   );
+});
+
+describe("BoundedArgsSchema", () => {
+  const nest = (depth: number) => {
+    let v: unknown = "x";
+    for (let i = 0; i < depth; i++) v = [v];
+    return { a: v };
+  };
+
+  it("accepts args at the depth and node limits", () => {
+    expect(BoundedArgsSchema.safeParse(nest(MAX_ARGS_DEPTH - 1)).success).toBe(true);
+    const flat = Object.fromEntries(Array.from({ length: MAX_ARGS_NODES - 1 }, (_, i) => [i, 1]));
+    expect(BoundedArgsSchema.safeParse(flat).success).toBe(true);
+  });
+
+  const leafAt = (depth: number) => {
+    let v: unknown = "x";
+    for (let i = 1; i < depth; i++) v = [v];
+    return { a: v };
+  };
+
+  it("passes with a leaf at exactly the max depth and fails one level deeper", () => {
+    expect(BoundedArgsSchema.safeParse(leafAt(MAX_ARGS_DEPTH)).success).toBe(true);
+    expect(BoundedArgsSchema.safeParse(leafAt(MAX_ARGS_DEPTH + 1)).success).toBe(false);
+  });
+
+  it("passes with exactly the max node count and fails with one more", () => {
+    const withNodes = (n: number) =>
+      Object.fromEntries(Array.from({ length: n - 1 }, (_, i) => [i, 1]));
+    expect(BoundedArgsSchema.safeParse(withNodes(MAX_ARGS_NODES)).success).toBe(true);
+    expect(BoundedArgsSchema.safeParse(withNodes(MAX_ARGS_NODES + 1)).success).toBe(false);
+  });
+
+  it.each([
+    ["NUL in a value", { a: "x\u0000y" }],
+    ["NUL in a key", { "x\u0000y": 1 }],
+    ["lone high surrogate", { a: ["\uD800"] }],
+    ["lone low surrogate key", { a: { "\uDC00": 1 } }],
+  ])("rejects %s at any depth", (_n, args) => {
+    expect(BoundedArgsSchema.safeParse(args).success).toBe(false);
+  });
+
+  it("accepts a valid surrogate pair and ordinary text", () => {
+    expect(BoundedArgsSchema.safeParse({ a: "ok \uD83D\uDE00", "k\u00e9": 1 }).success).toBe(true);
+  });
+
+  it("rejects args past the depth or node limit, including 20000 levels", () => {
+    expect(BoundedArgsSchema.safeParse(nest(MAX_ARGS_DEPTH + 1)).success).toBe(false);
+    expect(BoundedArgsSchema.safeParse(nest(20_000)).success).toBe(false);
+    const wide = Object.fromEntries(Array.from({ length: MAX_ARGS_NODES }, (_, i) => [i, 1]));
+    expect(BoundedArgsSchema.safeParse(wide).success).toBe(false);
+  });
 });
 
 describe("canonicalJson", () => {

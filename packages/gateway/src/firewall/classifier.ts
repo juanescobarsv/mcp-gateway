@@ -6,7 +6,9 @@ import { z } from "zod";
 import type { InjectionVerdict } from "@mcpgw/shared";
 import { QUARANTINE_THRESHOLD, scoreText } from "./signals.js";
 
-export type FirewallResult = InjectionVerdict & { classifier: "heuristic" | "claude-cli" | "error" };
+export type FirewallResult = InjectionVerdict & {
+  classifier: "heuristic" | "claude-cli" | "error";
+};
 
 export interface Classifier {
   classify(text: string): Promise<FirewallResult>;
@@ -76,7 +78,8 @@ export const spawnRun: Run = (cmd, args, stdin, timeoutMs) =>
       if (out.length > MAX_STDOUT_BYTES) fail(new Error("classifier output too large"));
     });
     child.on("error", fail);
-    child.on("close", () => {
+    child.on("close", (code) => {
+      if (code !== 0) return fail(new Error(`classifier exited with code ${code}`));
       cleanup();
       resolve(out);
     });

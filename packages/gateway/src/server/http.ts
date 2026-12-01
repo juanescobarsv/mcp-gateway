@@ -55,7 +55,7 @@ export function createHttpServer(deps: HttpDeps): Server {
       rpcError(res, parsed.status, -32700, "invalid request body");
       return;
     }
-    const mcp = buildMcpServer(deps, identity);
+    const mcp = buildMcpServer({ ...deps, logger }, identity);
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
       enableJsonResponse: true,

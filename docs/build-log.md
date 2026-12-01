@@ -10,6 +10,7 @@ Architecture, plan (19 tasks), agent brief and ADRs committed.
 
 | Task | Branch | PR | Status |
 |------|--------|----|--------|
+| T11-fix | fix-mcp-hardening | 30 | tools/call args bounded (depth 32, 10,000 nodes, no NUL or lone surrogates in keys or values) as an audited `args.rejected` deny; handler catches all errors and returns a trace id; demo agent runs with `--tools ""`; spawnRun fails on non-zero exit; 9 mutations each fail a test |
 | T18 | t18-e2e-flows | see PR | one Playwright spec per flow 1-3 driving the replay agent through the real gateway and web, serial, schema reset in CI, CI e2e job; no local Postgres so CI is the runner |
 | T16 | t16-rbac-tamper-latency | see PR | RBAC suite over HTTP MCP as the app role, seeded 100-op tamper suite over 8 classes, `mcpgw bench` with CI step; DB-backed suites run in CI only (no local Postgres, the scratch install was blocked) |
 | T01 | t01-foundation-a | see PR | schema, contracts, db setup and seed, logger, CI with postgres:18 |

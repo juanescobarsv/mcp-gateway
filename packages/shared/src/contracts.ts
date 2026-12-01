@@ -37,6 +37,34 @@ export const PolicySchema = z.object({
 });
 export type Policy = z.infer<typeof PolicySchema>;
 
+export const MAX_ARGS_DEPTH = 32;
+export const MAX_ARGS_NODES = 10_000;
+
+const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+const unstorable = (text: string) => text.includes("\0") || LONE_SURROGATE.test(text);
+
+function argsWithinBounds(value: unknown): boolean {
+  let nodes = 0;
+  const stack: [unknown, number][] = [[value, 0]];
+  for (let top = stack.pop(); top; top = stack.pop()) {
+    const [item, depth] = top;
+    nodes += 1;
+    if (nodes > MAX_ARGS_NODES || depth > MAX_ARGS_DEPTH) return false;
+    if (typeof item === "string" && unstorable(item)) return false;
+    if (item !== null && typeof item === "object") {
+      for (const [key, child] of Object.entries(item)) {
+        if (unstorable(key)) return false;
+        stack.push([child, depth + 1]);
+      }
+    }
+  }
+  return true;
+}
+
+export const BoundedArgsSchema = z
+  .record(z.string(), z.unknown())
+  .refine(argsWithinBounds, "arguments too large, too deeply nested, or contain unstorable text");
+
 export const ToolCallRequestSchema = z.object({
   role: z.string().min(1),
   tool: z.string().min(1),

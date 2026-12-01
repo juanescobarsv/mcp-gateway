@@ -43,6 +43,8 @@ async function runStep(step: Step, options: CliOptions): Promise<void> {
       "--mcp-config",
       file,
       "--strict-mcp-config",
+      "--tools",
+      "",
       "--allowedTools",
       "mcp__gateway",
     ];
