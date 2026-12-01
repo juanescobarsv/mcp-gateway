@@ -47,3 +47,6 @@ timestamp	phase	decision	why	evidence	result
 2026-12-01T23:30:00Z	T19	README metrics cite results files copied from CI logs and eval JSON	CI logs expire	ADR-206, docs/results/	ok
 2026-12-01T23:30:00Z	T19	metadataBase from Vercel host env with localhost fallback	og:image was baked as localhost	ADR-207, apps/web/src/lib/site-url.test.ts	ok
 2026-12-01T23:30:00Z	harden	bound args and reject NUL or lone surrogates before storage; generic handler errors	jsonb insert of NUL args rolled back the decision row with 0 audit rows; SDK relays error.message	PR 30, docs/decisions.md ADR-210, ADR-211	ok
+2026-12-01T18:00:00Z	wave1	merged T07 (#7), T05 (#4) after fix rounds	reviewer comments on PRs	ok
+2026-12-01T19:58:23Z	T10	injection attack set blocked by safety classifier; T10 rescoped to PII eval + injection FPR; CI-fails-with-detector-off item covered by unit test	no workaround attempted; options: licensed public dataset (ADR) or human-written seeds	PR 12	open-item
+2026-12-01T20:38:09Z	T10	JWT-shaped literal only in history (b58443c, d2269d0); tree clean; history not rewritten	gitleaks git-mode exit 1; GitGuardian green	gitleaks detect	open-item for owner
