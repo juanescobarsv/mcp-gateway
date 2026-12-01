@@ -21,6 +21,20 @@ for (const scheme of ["light", "dark"] as const) {
     await expect(page).toHaveURL(/\/calls$/);
     await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
     await page.screenshot({ path: `${dir}calls-${scheme}.png` });
+    await page.goto("/redactions");
+    await expect(page.getByRole("heading", { name: "Redactions" })).toBeVisible();
+    await expect(page.getByRole("table")).toBeVisible();
+    await page.screenshot({ path: `${dir}redactions-${scheme}.png` });
+    for (const status of ["Clean", "Quarantined"]) {
+      await page.goto("/redactions");
+      await page
+        .getByRole("row", { name: new RegExp(status) })
+        .getByRole("link")
+        .first()
+        .click();
+      await expect(page.getByRole("heading", { name: "Redacted output" })).toBeVisible();
+      await page.screenshot({ path: `${dir}redaction-${status.toLowerCase()}-${scheme}.png` });
+    }
     await page.goto("/audit");
     await expect(page.getByRole("button", { name: "Verify chain" })).toBeVisible();
     await page.screenshot({ path: `${dir}audit-${scheme}.png` });

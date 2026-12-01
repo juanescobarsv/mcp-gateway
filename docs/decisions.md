@@ -247,3 +247,23 @@ The window is 60 seconds over `call.decided` rows with effect allow or needs_app
 ## ADR-138 Pipeline logs only error name and code (2026-12-01)
 
 Failures log `{error: name, code}` where code is the first string `code` on the error or its cause chain (for example Postgres 55P03). Messages are never logged because they can echo SQL parameters or upstream text.
+
+## ADR-160 Redaction view reads counts from the audit event (2026-12-01)
+
+`tool_results` stores only text, quarantine flag and signal ids. The view joins `call.completed` by `traceId` for per-type counts, `outputFp`, tool and the audit seq. A result without a matching event shows "Not recorded". No schema change.
+
+## ADR-161 Quarantined output is withheld (2026-12-01)
+
+The stored text of a quarantined result still holds the injection payload. The detail page shows status, signal ids and fingerprint, and never renders the text. Clean results render the redacted text with `[TYPE_n]` placeholders in `<mark>`.
+
+## ADR-162 Render test runs the gateway pipeline from web (2026-12-01)
+
+The acceptance test runs `handleCall` on a throwaway Postgres database, then renders the detail from the stored row. `@mcpgw/gateway` is already a workspace dependency of `@mcpgw/web`; Turbo builds it first (`^build`). The test skips without `DATABASE_URL`.
+
+## ADR-163 Pages stream behind Suspense with `connection()` (2026-12-01)
+
+`cacheComponents` rejects `dynamic = "force-dynamic"`. Each page renders its header statically and the query inside `<Suspense>` after `await connection()`, with a Skeleton fallback and an ErrorState that shows fixed copy, never the raw error.
+
+## ADR-164 List capped at 100 newest results (2026-12-01)
+
+The list shows the 100 newest rows with no pagination. Filtering and paging belong to the audit browser (T09).

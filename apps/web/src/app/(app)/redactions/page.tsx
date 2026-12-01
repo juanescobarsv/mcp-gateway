@@ -1,9 +1,15 @@
-import { StubPage } from "@/components/stub-page";
+import { Suspense } from "react";
+import { RedactionsLoader } from "@/components/redactions/loaders";
+import { PageBody, PageHeader } from "@/components/ui/page-header";
+import { Skeleton } from "@/components/ui/skeleton";
 
 export default function RedactionsPage() {
   return (
-    <StubPage title="Redactions" meta="PII counts and injection verdicts" empty="No redactions yet">
-      Per-type counts and verdicts appear after the first call.
-    </StubPage>
+    <PageBody>
+      <PageHeader title="Redactions" meta="PII counts and injection verdicts per tool result" />
+      <Suspense fallback={<Skeleton label="Loading tool results" className="h-48" />}>
+        <RedactionsLoader />
+      </Suspense>
+    </PageBody>
   );
 }
