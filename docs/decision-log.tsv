@@ -20,6 +20,8 @@ timestamp	phase	decision	why	evidence	result
 2026-12-01T20:00:00Z	T09	web imports verifyChain from a gateway subpath export; filters client-side	one verifier, no cursor gaps on filter change	docs/decisions.md ADR-140..143	ok
 2026-12-01T20:00:00Z	T08	audit failure denies; two short transactions around upstream I/O	no unaudited execution, no txn across I/O	docs/decisions.md ADR-135..136	ok
 2026-12-01T20:00:00Z	T08	rate limit counts allow+needs_approval per role and tool under advisory lock	serialises concurrent calls, covers refund limit	docs/decisions.md ADR-137; pipeline.test.ts rate test	ok
+2026-12-01T21:00:00Z	T12	claim+policy re-check+approval.decided in one txn; execution via extracted executeCall	no schema change, rollback on audit failure keeps approval pending	docs/decisions.md ADR-155..156	ok
+2026-12-01T21:00:00Z	T12	reasons stored as tool_results JSON, lazy expiry, library role check	no schema change; web guard cannot be the only check	docs/decisions.md ADR-157..159; approvals.test.ts	ok
 2026-12-01T20:10:00Z	T13	quarantined output is withheld in the detail view	stored text still holds the injection payload; signals and fingerprint are enough to triage	docs/decisions.md ADR-161; pipeline.test.tsx	ok
 2026-12-01T20:10:00Z	T13	counts, fingerprint and tool come from the call.completed audit event	tool_results has no counts; one source of truth, no schema change	docs/decisions.md ADR-160; apps/web/src/lib/redactions.ts	ok
 2026-12-01T20:10:00Z	T13	pipeline-backed render test with gateway as web devDependency	acceptance needs a pipeline-produced result	docs/decisions.md ADR-162; pipeline.test.tsx	ok

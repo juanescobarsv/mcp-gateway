@@ -269,6 +269,25 @@ The window is 60 seconds over `call.decided` rows with effect allow or needs_app
 
 Failures log `{error: name, code}` where code is the first string `code` on the error or its cause chain (for example Postgres 55P03). Messages are never logged because they can echo SQL parameters or upstream text.
 
+## ADR-155 Claim, decide and audit share one transaction (2026-12-01)
+
+`decideApproval` runs `UPDATE approvals SET status = ... WHERE id = $id AND status = 'pending' AND expires_at > clock_timestamp() RETURNING`, the policy re-check and the `approval.decided` append in one transaction. A failed append rolls the claim back, the approval stays pending and the caller gets `audit_unavailable`. The loser of a race gets `conflict` and writes nothing.
+
+## ADR-156 Approved calls reuse the post-policy stage (2026-12-01)
+
+`executeCall` is the pipeline tail (upstream call, redact, firewall, `tool_results`, audit). It runs with the stored args under the approver's `approval.executed` event, and the `approved -> executed | failed` update joins its second transaction. A crash or audit failure after the upstream call leaves the row `approved`; the call is never re-run.
+
+## ADR-157 Rejection and failure reasons live in tool_results (2026-12-01)
+
+No schema change is allowed, so a rejected or failed approval stores `{ruleId, reason}` JSON in a `tool_results` row keyed by `approval_id`. Operator reasons pass through `redact()` first and are never put in the audit body. `approvalStatus` is scoped to the owning agent key and returns `not_found` otherwise.
+
+## ADR-158 Lazy expiry (2026-12-01)
+
+A pending row past `expires_at` is marked `expired` by the first decision attempt, with an `approval.decided` event (effect deny, rule `approval.expired`, actor `system`). `approvalStatus` reports `expired` without writing.
+
+## ADR-159 Operator role is checked in the library (2026-12-01)
+
+`decideApproval` loads the operator and throws `ForbiddenError` unless the role is `approver`, so a web guard bug cannot approve. Approving re-runs `decide()` for the agent key's role; a deny ends the approval as `failed` with that rule id and no upstream call.
 ## ADR-160 Redaction view reads counts from the audit event (2026-12-01)
 
 `tool_results` stores only text, quarantine flag and signal ids. The view joins `call.completed` by `traceId` for per-type counts, `outputFp`, tool and the audit seq. A result without a matching event shows "Not recorded". No schema change.

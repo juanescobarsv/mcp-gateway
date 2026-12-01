@@ -10,3 +10,10 @@ export {
   type CallContext,
   type PipelineDeps,
 } from "./pipeline/pipeline.js";
+export {
+  ForbiddenError,
+  DecideInputSchema,
+  type ApprovalStatus,
+  type DecideInput,
+  type DecideResult,
+} from "./approvals/approvals.js";

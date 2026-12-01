@@ -4,6 +4,13 @@ import { createLogger, type CallOutcome, type Db, type Logger } from "@mcpgw/sha
 import { heuristicClassifier, type Classifier } from "../firewall/index.js";
 import type { PolicyFile } from "../policy/index.js";
 import type { Upstream } from "../upstreams/index.js";
+import {
+  approvalStatus,
+  decideApproval,
+  type ApprovalStatus,
+  type DecideInput,
+  type DecideResult,
+} from "../approvals/approvals.js";
 import { handleCall, type CallContext } from "./pipeline.js";
 
 export interface GatewayConfig {
@@ -22,6 +29,8 @@ export interface GatewayConfig {
 export interface Gateway {
   readonly catalog: readonly Tool[];
   handleCall(ctx: CallContext): Promise<CallOutcome>;
+  decideApproval(input: DecideInput): Promise<DecideResult>;
+  approvalStatus(input: { approvalId: string; agentKeyId: string }): Promise<ApprovalStatus>;
   close(): Promise<void>;
 }
 
@@ -58,6 +67,8 @@ export async function createGateway(config: GatewayConfig): Promise<Gateway> {
   return {
     catalog,
     handleCall: (ctx) => handleCall(ctx, deps),
+    decideApproval: (input) => decideApproval(input, deps),
+    approvalStatus: (input) => approvalStatus(input, deps),
     close: async () => {
       await Promise.all(clients.map((c) => c.close()));
     },

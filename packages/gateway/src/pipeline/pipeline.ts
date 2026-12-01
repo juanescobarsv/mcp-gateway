@@ -1,6 +1,6 @@
 import { createHmac, randomUUID } from "node:crypto";
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   ToolCallRequestSchema,
@@ -38,7 +38,7 @@ export interface PipelineDeps {
 const RATE_LOCK_NAMESPACE = 7_243_002;
 const RATE_WINDOW = sql`interval '1 minute'`;
 
-const fingerprint = (key: string, value: unknown) =>
+export const fingerprint = (key: string, value: unknown) =>
   createHmac("sha256", key).update(canonicalJson(value)).digest("hex");
 
 const codeOf = (error: unknown): string | undefined => {
@@ -47,7 +47,7 @@ const codeOf = (error: unknown): string | undefined => {
   return cause ? codeOf(cause) : undefined;
 };
 
-const errorFields = (error: unknown) => ({
+export const errorFields = (error: unknown) => ({
   error: error instanceof Error ? error.name : "unknown",
   code: codeOf(error),
 });
@@ -171,15 +171,56 @@ export async function handleCall(input: CallContext, deps: PipelineDeps): Promis
   }
   if (approvalId) return { status: "pending_approval", traceId, approvalId };
 
+  return executeCall(deps, ctx, base, argsFp, decision, started);
+}
+
+export async function executeCall(
+  deps: PipelineDeps,
+  ctx: CallContext,
+  base: AuditBody,
+  argsFp: string,
+  decision: PolicyDecision,
+  started: number,
+): Promise<CallOutcome> {
+  const traceId = base.traceId ?? "";
+  const { approvalId } = base;
+  const log = deps.logger.child(traceId);
+  const unavailable: CallOutcome = {
+    status: "denied",
+    traceId,
+    ruleId: "audit.unavailable",
+    reason: "audit log unavailable",
+  };
   const upstreamStart = performance.now();
   const upstream = await callUpstream(deps, ctx);
   const upstreamMs = performance.now() - upstreamStart;
   const latency = () => ({ totalMs: performance.now() - started, upstreamMs });
-  const completed = { ...base, kind: "call.completed" as const, effect: "allow" as const, argsFp };
+  const kind = approvalId ? ("approval.executed" as const) : ("call.completed" as const);
+  const completed = { ...base, kind, effect: "allow" as const, argsFp };
+
+  const settle = async (tx: AuditTx, status: "executed" | "failed") => {
+    if (!approvalId) return;
+    const moved = await tx
+      .update(schema.approvals)
+      .set({ status })
+      .where(and(eq(schema.approvals.id, approvalId), eq(schema.approvals.status, "approved")))
+      .returning({ id: schema.approvals.id });
+    if (moved.length === 0) throw new Error("approval is not in approved state");
+  };
 
   const fail = async (ruleId: string, reason: string): Promise<CallOutcome> => {
     try {
-      await deps.db.transaction((tx) => append(tx, { ...completed, ruleId, latency: latency() }));
+      await deps.db.transaction(async (tx) => {
+        await settle(tx, "failed");
+        if (approvalId) {
+          await tx.insert(schema.toolResults).values({
+            approvalId,
+            traceId,
+            output: JSON.stringify({ ruleId, reason }),
+          });
+        }
+        await append(tx, { ...completed, ruleId, latency: latency() });
+      });
     } catch (error) {
       log.error("audit append failed", errorFields(error));
       return unavailable;
@@ -207,12 +248,14 @@ export async function handleCall(input: CallContext, deps: PipelineDeps): Promis
       const [row] = await tx
         .insert(schema.toolResults)
         .values({
+          approvalId,
           traceId,
           output: redacted.text,
           quarantined: quarantine,
           signalIds: injection.signals,
         })
         .returning({ id: schema.toolResults.id });
+      await settle(tx, "executed");
       await append(tx, {
         ...completed,
         ruleId: decision.ruleId,
