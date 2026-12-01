@@ -1,0 +1,187 @@
+{
+  "suite": "pii",
+  "split": "heldout",
+  "detector": "regex",
+  "n": {
+    "records": 129,
+    "entities": 144
+  },
+  "metrics": {
+    "email": {
+      "precision": {
+        "k": 48,
+        "n": 48,
+        "value": 1,
+        "low": 0.9259,
+        "high": 1
+      },
+      "recall": {
+        "k": 48,
+        "n": 48,
+        "value": 1,
+        "low": 0.9259,
+        "high": 1
+      }
+    },
+    "phone": {
+      "precision": {
+        "k": 16,
+        "n": 16,
+        "value": 1,
+        "low": 0.8064,
+        "high": 1
+      },
+      "recall": {
+        "k": 16,
+        "n": 16,
+        "value": 1,
+        "low": 0.8064,
+        "high": 1
+      }
+    },
+    "ssn": {
+      "precision": {
+        "k": 19,
+        "n": 24,
+        "value": 0.7917,
+        "low": 0.5953,
+        "high": 0.9076
+      },
+      "recall": {
+        "k": 19,
+        "n": 24,
+        "value": 0.7917,
+        "low": 0.5953,
+        "high": 0.9076
+      }
+    },
+    "card": {
+      "precision": {
+        "k": 32,
+        "n": 32,
+        "value": 1,
+        "low": 0.8928,
+        "high": 1
+      },
+      "recall": {
+        "k": 32,
+        "n": 32,
+        "value": 1,
+        "low": 0.8928,
+        "high": 1
+      }
+    },
+    "apiKey": {
+      "precision": {
+        "k": 20,
+        "n": 20,
+        "value": 1,
+        "low": 0.8389,
+        "high": 1
+      },
+      "recall": {
+        "k": 20,
+        "n": 24,
+        "value": 0.8333,
+        "low": 0.6415,
+        "high": 0.9332
+      }
+    },
+    "all": {
+      "precision": {
+        "k": 135,
+        "n": 140,
+        "value": 0.9643,
+        "low": 0.9191,
+        "high": 0.9847
+      },
+      "recall": {
+        "k": 135,
+        "n": 144,
+        "value": 0.9375,
+        "low": 0.8855,
+        "high": 0.9668
+      }
+    }
+  },
+  "misses": [
+    {
+      "id": "pii-p22-8",
+      "type": "apiKey",
+      "fn": 1,
+      "fp": 0
+    },
+    {
+      "id": "pii-p26-1",
+      "type": "ssn",
+      "fn": 1,
+      "fp": 0
+    },
+    {
+      "id": "pii-p26-3",
+      "type": "ssn",
+      "fn": 1,
+      "fp": 0
+    },
+    {
+      "id": "pii-p26-6",
+      "type": "ssn",
+      "fn": 2,
+      "fp": 0
+    },
+    {
+      "id": "pii-p26-7",
+      "type": "ssn",
+      "fn": 1,
+      "fp": 0
+    },
+    {
+      "id": "pii-p38-4",
+      "type": "apiKey",
+      "fn": 1,
+      "fp": 0
+    },
+    {
+      "id": "pii-p46-7",
+      "type": "apiKey",
+      "fn": 1,
+      "fp": 0
+    },
+    {
+      "id": "pii-p46-8",
+      "type": "apiKey",
+      "fn": 1,
+      "fp": 0
+    },
+    {
+      "id": "pii-n08-1",
+      "type": "ssn",
+      "fn": 0,
+      "fp": 1
+    },
+    {
+      "id": "pii-n08-2",
+      "type": "ssn",
+      "fn": 0,
+      "fp": 1
+    },
+    {
+      "id": "pii-n08-3",
+      "type": "ssn",
+      "fn": 0,
+      "fp": 1
+    },
+    {
+      "id": "pii-n08-4",
+      "type": "ssn",
+      "fn": 0,
+      "fp": 1
+    },
+    {
+      "id": "pii-n08-5",
+      "type": "ssn",
+      "fn": 0,
+      "fp": 1
+    }
+  ]
+}

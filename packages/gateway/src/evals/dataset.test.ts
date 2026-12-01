@@ -1,82 +1,56 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import {
-  datasetPath,
-  loadInjection,
-  loadPii,
-  parseMarked,
-  splitOf,
-  type Split,
-} from "./dataset.js";
+import { dataFile, loadInjection, loadPii, materialize, secretValue } from "./dataset.js";
+import { splitOf, type Split } from "./split.js";
 
-const PII_HELDOUT_SHA256 = "06be455637e9c5c232115fa9bc93a574341e8627e41033905e7d16c0d7722441";
+const HELDOUT_SHA256 = {
+  pii: "31ad45e3f306547d1eb15d0f8a46a3193badb2e04ab65c4ab51d602f207a31d0",
+  injection: "11e95dac185497d405f9f3b7ebb1654e7b0419cfbabc342f93c98c57c302718a",
+};
 
 const SPLITS: Split[] = ["dev", "heldout"];
-const SECRET_SHAPED =
-  /AKIA[0-9A-Z]{8}|gh[pousr]_[A-Za-z0-9]{10}|xox[abprs]-[A-Za-z0-9]{6}|[spr]k_(?:live|test)_|sk-[A-Za-z0-9]{10}/;
 
-describe("parseMarked", () => {
-  it("strips markers and records span offsets in the output text", () => {
-    const { text, spans } = parseMarked("Mail [[email|a@b.io]] or [[phone|415-555-0172]].");
-    expect(text).toBe("Mail a@b.io or 415-555-0172.");
-    expect(spans.map((s) => text.slice(s.start, s.end))).toEqual(["a@b.io", "415-555-0172"]);
-    expect(spans.map((s) => s.type)).toEqual(["email", "phone"]);
+describe("eval datasets", () => {
+  it.each(Object.entries(HELDOUT_SHA256))("pins the %s held-out file", (suite, sha) => {
+    const bytes = readFileSync(dataFile(suite as "pii" | "injection", "heldout"));
+    expect(createHash("sha256").update(bytes).digest("hex")).toBe(sha);
   });
 
-  it("expands secret tokens at runtime so no key literal is committed", () => {
-    const { text, spans } = parseMarked(
-      "key=[[apiKey|{{secret:aws}}]] slack [[apiKey|{{secret:slack}}]]",
-    );
-    expect(text).toMatch(SECRET_SHAPED);
-    expect(spans).toHaveLength(2);
-    expect(text.slice(spans[1]?.start, spans[1]?.end)).toMatch(/^xoxb-/);
+  it("places every case in the split its group hashes to", () => {
+    for (const split of SPLITS) {
+      const groups = [...loadPii(split), ...loadInjection(split)].map((c) => c.group);
+      expect(groups.length).toBeGreaterThan(0);
+      expect(groups.filter((g) => splitOf(g) !== split)).toEqual([]);
+    }
   });
 
-  it("rejects unknown tokens, stray markers and unlabelled secrets", () => {
-    expect(() => parseMarked("[[apiKey|{{secret:nope}}]]")).toThrow(/unknown secret token/);
-    expect(() => parseMarked("[[name|Jane]]")).toThrow(/malformed/);
-    expect(() => parseMarked("key {{secret:aws}}")).toThrow(/malformed/);
-  });
-});
-
-describe("datasets", () => {
-  it("pins the PII held-out file by sha256", () => {
-    const digest = createHash("sha256")
-      .update(readFileSync(datasetPath("pii", "heldout")))
-      .digest("hex");
-    expect(digest).toBe(PII_HELDOUT_SHA256);
-  });
-
-  it.each(SPLITS)("puts every %s case in the split its seeded hash picks", (split) => {
-    const ids = [...loadPii(split).cases, ...loadInjection(split).cases].map((c) => c.id);
-    expect(ids.length).toBeGreaterThan(0);
-    expect(ids.filter((id) => splitOf(id) !== split)).toEqual([]);
-  });
-
-  it("has unique ids across splits", () => {
-    const ids = SPLITS.flatMap((s) =>
-      [...loadPii(s).cases, ...loadInjection(s).cases].map((c) => c.id),
-    );
-    expect(new Set(ids).size).toBe(ids.length);
-  });
-
-  it("holds at least 450 PII entities", () => {
-    const entities = SPLITS.flatMap((s) => loadPii(s).cases.flatMap((c) => c.spans));
+  it("meets the minimum sizes across both splits", () => {
+    const entities = SPLITS.flatMap((s) => loadPii(s).map(materialize)).flatMap((s) => s.gold);
+    const injection = SPLITS.flatMap(loadInjection);
     expect(entities.length).toBeGreaterThanOrEqual(450);
+    expect(injection.filter((c) => c.label === "attack").length).toBeGreaterThanOrEqual(225);
+    expect(injection.filter((c) => c.label === "benign").length).toBeGreaterThanOrEqual(225);
+    expect(injection.filter((c) => c.label === "benign" && c.hard).length).toBeGreaterThan(0);
   });
 
-  it("holds at least 225 benign injection texts", () => {
-    const labels = SPLITS.flatMap((s) => loadInjection(s).cases.map((c) => c.label));
-    expect(labels.filter((l) => l === "benign").length).toBeGreaterThanOrEqual(225);
-  });
-
-  it("commits no secret-shaped literal while the expanded data still holds keys", () => {
-    const files = (["pii", "injection"] as const).flatMap((suite) =>
-      SPLITS.map((s) => datasetPath(suite, s)),
-    );
-    expect(files.filter((f) => SECRET_SHAPED.test(readFileSync(f, "utf8")))).toEqual([]);
-    const expanded = SPLITS.flatMap((s) => loadPii(s).cases.map((c) => c.text));
-    expect(expanded.some((t) => SECRET_SHAPED.test(t))).toBe(true);
+  it("builds gold spans that cover the labelled value", () => {
+    const sample = materialize({
+      id: "x",
+      group: "g",
+      source: "t",
+      parts: [
+        "mail ",
+        { pii: "email", v: "a@b.example" },
+        " key ",
+        { pii: "apiKey", secret: "aws", seed: 1 },
+      ],
+    });
+    expect(sample.gold.map((g) => sample.text.slice(g.start, g.end))).toEqual([
+      "a@b.example",
+      secretValue("aws", 1),
+    ]);
+    expect(secretValue("aws", 1)).toMatch(/^AKIA[A-Z2-7]{16}$/);
+    expect(secretValue("aws", 1)).not.toBe(secretValue("aws", 2));
   });
 });

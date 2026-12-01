@@ -1,10 +1,34 @@
 {
   "tolerance": 0.02,
   "pii": {
-    "email": { "precision": 1, "recall": 0.9355 },
-    "phone": { "precision": 1, "recall": 0.6786 },
-    "ssn": { "precision": 1, "recall": 0.7761 },
-    "card": { "precision": 1, "recall": 1 },
-    "apiKey": { "precision": 1, "recall": 1 }
+    "email": {
+      "precision": 1,
+      "recall": 1
+    },
+    "phone": {
+      "precision": 1,
+      "recall": 1
+    },
+    "ssn": {
+      "precision": 1,
+      "recall": 1
+    },
+    "card": {
+      "precision": 1,
+      "recall": 1
+    },
+    "apiKey": {
+      "precision": 1,
+      "recall": 0.8929
+    },
+    "all": {
+      "precision": 1,
+      "recall": 0.9873
+    }
+  },
+  "injection": {
+    "precision": 0.7917,
+    "recall": 0.3167,
+    "fpr": 0.0877
   }
 }

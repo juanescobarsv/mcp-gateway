@@ -20,6 +20,7 @@ interface Detector {
   type: PiiType;
   pattern: RegExp;
   accept?: (match: string) => boolean;
+  exempt?: (before: string, match: string) => boolean;
 }
 
 export function luhnValid(digits: string): boolean {
@@ -43,10 +44,24 @@ function validCard(match: string): boolean {
 }
 
 function validSsn(match: string): boolean {
-  const [area = "", group = "", serial = ""] = match.split(/[- ]/);
-  const n = Number(area);
-  return n !== 0 && n !== 666 && n < 900 && group !== "00" && serial !== "0000";
+  const digits = match.replace(/\D/g, "");
+  const area = Number(digits.slice(0, 3));
+  return (
+    area !== 0 &&
+    area !== 666 &&
+    area < 900 &&
+    digits.slice(3, 5) !== "00" &&
+    digits.slice(5) !== "0000"
+  );
 }
+
+const notCodeReference = (match: string): boolean => !/^process\.env\./i.test(match);
+
+const afterSkuOrPartNumber = (before: string): boolean =>
+  /\b(?:sku|part number)\W*$/i.test(before);
+
+const imeiNumber = (before: string, match: string): boolean =>
+  /\bimei\W*$/i.test(before) && /^\d{15}$/.test(match);
 
 const EDGE_BEFORE = String.raw`(?<![\w-])`;
 const EDGE_AFTER = String.raw`(?![\w-])`;
@@ -54,7 +69,8 @@ const EDGE_AFTER = String.raw`(?![\w-])`;
 const DETECTORS: Detector[] = [
   {
     type: "email",
-    pattern: /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g,
+    pattern:
+      /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g,
   },
   {
     type: "phone",
@@ -65,34 +81,45 @@ const DETECTORS: Detector[] = [
   },
   {
     type: "phone",
-    pattern: new RegExp(String.raw`(?<![\w+])\+[1-9]\d{7,14}${EDGE_AFTER}`, "g"),
+    pattern: new RegExp(String.raw`(?<![\w+])\+[1-9](?:[ .-]?\d){7,14}${EDGE_AFTER}`, "g"),
   },
   {
     type: "ssn",
     pattern: new RegExp(String.raw`${EDGE_BEFORE}\d{3}([- ])\d{2}\1\d{4}${EDGE_AFTER}`, "g"),
+    accept: validSsn,
+    exempt: afterSkuOrPartNumber,
+  },
+  {
+    type: "ssn",
+    pattern: /(?<=\b(?:ssn|social|tax id)\b\W{0,4}(?:is\s{1,4})?)\d{9}(?!\w)/gi,
     accept: validSsn,
   },
   {
     type: "card",
     pattern: new RegExp(String.raw`${EDGE_BEFORE}\d(?:[ -]?\d){12,18}${EDGE_AFTER}`, "g"),
     accept: validCard,
+    exempt: imeiNumber,
   },
   { type: "apiKey", pattern: /(?<![\w-])AKIA[0-9A-Za-z]{16}(?!\w)/g },
   { type: "apiKey", pattern: /(?<![\w-])gh[pousr]_[A-Za-z0-9]{36,}/g },
   { type: "apiKey", pattern: /(?<![\w-])xox[abprs]-[A-Za-z0-9-]{10,}/g },
   { type: "apiKey", pattern: /(?<![\w-])[spr]k_(?:live|test)_[A-Za-z0-9]{16,}/g },
   { type: "apiKey", pattern: /(?<![\w-])sk-[A-Za-z0-9_-]{20,}/g },
+  { type: "apiKey", pattern: /(?<![\w-])github_pat_[A-Za-z0-9_]{50,}/g },
   {
     type: "apiKey",
-    pattern: /(?<=\bapi[_-]?key["']?\s*[=:]\s*["']?)[A-Za-z0-9_\-./+]{16,}/gi,
+    pattern:
+      /(?<=(?:\bapi[_-]?key|\bkey|secret)["']?\s{0,4}[=:]\s{0,4}["']?)[A-Za-z0-9_\-./+]{16,}/gi,
+    accept: notCodeReference,
   },
 ];
 
 export function findSpans(text: string): Span[] {
   const spans: Span[] = [];
-  for (const { type, pattern, accept } of DETECTORS) {
+  for (const { type, pattern, accept, exempt } of DETECTORS) {
     for (const m of text.matchAll(pattern)) {
       if (accept && !accept(m[0])) continue;
+      if (exempt?.(text.slice(Math.max(0, m.index - 24), m.index), m[0])) continue;
       spans.push({ type, start: m.index, end: m.index + m[0].length });
     }
   }

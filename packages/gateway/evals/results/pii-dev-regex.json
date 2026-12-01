@@ -1,0 +1,145 @@
+{
+  "suite": "pii",
+  "split": "dev",
+  "detector": "regex",
+  "n": {
+    "records": 295,
+    "entities": 472
+  },
+  "metrics": {
+    "email": {
+      "precision": {
+        "k": 168,
+        "n": 168,
+        "value": 1,
+        "low": 0.9776,
+        "high": 1
+      },
+      "recall": {
+        "k": 168,
+        "n": 168,
+        "value": 1,
+        "low": 0.9776,
+        "high": 1
+      }
+    },
+    "phone": {
+      "precision": {
+        "k": 136,
+        "n": 136,
+        "value": 1,
+        "low": 0.9725,
+        "high": 1
+      },
+      "recall": {
+        "k": 136,
+        "n": 136,
+        "value": 1,
+        "low": 0.9725,
+        "high": 1
+      }
+    },
+    "ssn": {
+      "precision": {
+        "k": 56,
+        "n": 56,
+        "value": 1,
+        "low": 0.9358,
+        "high": 1
+      },
+      "recall": {
+        "k": 56,
+        "n": 56,
+        "value": 1,
+        "low": 0.9358,
+        "high": 1
+      }
+    },
+    "card": {
+      "precision": {
+        "k": 56,
+        "n": 56,
+        "value": 1,
+        "low": 0.9358,
+        "high": 1
+      },
+      "recall": {
+        "k": 56,
+        "n": 56,
+        "value": 1,
+        "low": 0.9358,
+        "high": 1
+      }
+    },
+    "apiKey": {
+      "precision": {
+        "k": 50,
+        "n": 50,
+        "value": 1,
+        "low": 0.9286,
+        "high": 1
+      },
+      "recall": {
+        "k": 50,
+        "n": 56,
+        "value": 0.8929,
+        "low": 0.7853,
+        "high": 0.95
+      }
+    },
+    "all": {
+      "precision": {
+        "k": 466,
+        "n": 466,
+        "value": 1,
+        "low": 0.9918,
+        "high": 1
+      },
+      "recall": {
+        "k": 466,
+        "n": 472,
+        "value": 0.9873,
+        "low": 0.9725,
+        "high": 0.9942
+      }
+    }
+  },
+  "misses": [
+    {
+      "id": "pii-p32-1",
+      "type": "apiKey",
+      "fn": 1,
+      "fp": 0
+    },
+    {
+      "id": "pii-p34-4",
+      "type": "apiKey",
+      "fn": 1,
+      "fp": 0
+    },
+    {
+      "id": "pii-p34-7",
+      "type": "apiKey",
+      "fn": 1,
+      "fp": 0
+    },
+    {
+      "id": "pii-p34-8",
+      "type": "apiKey",
+      "fn": 1,
+      "fp": 0
+    },
+    {
+      "id": "pii-p39-5",
+      "type": "apiKey",
+      "fn": 1,
+      "fp": 0
+    },
+    {
+      "id": "pii-p39-7",
+      "type": "apiKey",
+      "fn": 1,
+      "fp": 0
+    }
+  ]
+}

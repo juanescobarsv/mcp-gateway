@@ -1,7 +1,22 @@
+import { mkdirSync, writeFileSync } from "node:fs";
 import { z } from "zod";
 import { DbEnvSchema, createDb, readEnv } from "@mcpgw/shared";
 import { verifyChain, type AuditRef } from "./audit/chain.js";
-import { evalCommand } from "./evals/run.js";
+import { EVALS_DIR } from "./evals/dataset.js";
+import {
+  formatReport,
+  loadBaseline,
+  regressions,
+  runInjection,
+  runPii,
+  type Report,
+} from "./evals/run.js";
+import {
+  createClaudeCliClassifier,
+  heuristicClassifier,
+  spawnRun,
+  type Run,
+} from "./firewall/index.js";
 
 const AnchorArg = z
   .string()
@@ -33,6 +48,52 @@ export async function verifyCommand(
   }
 }
 
+const EvalArgs = z
+  .object({
+    suite: z.enum(["pii", "injection"]),
+    split: z.enum(["dev", "heldout"]),
+    classifier: z.enum(["heuristic", "claude-cli"]).default("heuristic"),
+  })
+  .strict()
+  .refine((a) => a.suite === "injection" || a.classifier === "heuristic", {
+    message: "--classifier applies to the injection suite only",
+  });
+
+function parseFlags(args: string[]): Record<string, string | undefined> {
+  const flags: Record<string, string | undefined> = {};
+  for (let i = 0; i < args.length; i += 2) flags[(args[i] ?? "").replace(/^--/, "")] = args[i + 1];
+  return flags;
+}
+
+export async function evalCommand(
+  args: string[],
+  write: (line: string) => void,
+  outDir = `${EVALS_DIR}results`,
+  run: Run = spawnRun,
+): Promise<number> {
+  const { suite, split, classifier } = EvalArgs.parse(parseFlags(args));
+  const report: Report =
+    suite === "pii"
+      ? runPii(split)
+      : classifier === "claude-cli"
+        ? await runInjection(split, createClaudeCliClassifier(run), "claude-cli", 6)
+        : await runInjection(split, heuristicClassifier, "heuristic");
+  formatReport(report).forEach((line) => write(line));
+  mkdirSync(outDir, { recursive: true });
+  writeFileSync(
+    `${outDir}/${suite}-${split}-${report.detector}.json`,
+    JSON.stringify(report, null, 2) + "\n",
+  );
+  if (report.suite === "injection" && report.classifierErrors > 0) {
+    write(`invalid run: ${report.classifierErrors} classifier errors`);
+    return 1;
+  }
+  if (split === "heldout" || classifier !== "heuristic") return 0;
+  const failed = regressions(report, loadBaseline());
+  failed.forEach((f) => write(`REGRESSION ${f}`));
+  return failed.length === 0 ? 0 : 1;
+}
+
 export async function main(
   argv: string[],
   env: NodeJS.ProcessEnv,
@@ -52,11 +113,11 @@ export async function main(
       return await evalCommand(rest, write);
     } catch (error) {
       write(`error: ${error instanceof Error ? error.message : "unknown"}`);
-      return 2;
+      return 3;
     }
   }
   console.error(
-    "usage: mcpgw verify [--anchor <seq>:<hash>] | mcpgw eval --suite pii|injection --split dev|heldout [--classifier claude-cli]",
+    "usage: mcpgw verify [--anchor <seq>:<hash>] | eval --suite pii|injection --split dev|heldout [--classifier claude-cli]",
   );
   return 2;
 }

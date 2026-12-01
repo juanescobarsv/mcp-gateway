@@ -9,6 +9,10 @@ timestamp	phase	decision	why	evidence	result
 2026-12-01T19:00:00Z	T06	sum-capped weights, threshold 0.6, nonce wrapper	deterministic and testable per signal	docs/decisions.md ADR-125	ok
 2026-12-01T17:20:29Z	T05	pure redact(text,key) with regex+validator detectors	no env coupling, deterministic	docs/decisions.md ADR-120..121	ok
 2026-12-01T19:00:00Z	T07	seedFakes in shared, fixtures as TS modules	gateway depends on shared; avoids a cycle	docs/decisions.md ADR-130..131	ok
+2026-12-01T20:05:00Z	T10	split eval data by hashed source group	no template leaks across splits	docs/decisions.md ADR-195	ok
+2026-12-01T20:05:00Z	T10	tune detectors and signals	dev recall PII 0.922->0.987, injection 0.100->0.317; 4 rules had no dev evidence	07c0a18	reverted in part
+2026-12-01T20:05:00Z	T10	CI gate fails on drop > 0.02 vs baseline	PR 13 evals job red on 221783f (card detector off)	actions run 46733201812	ok
+2026-12-01T20:05:00Z	T10	claude-cli classifier unmeasured	demo key credit too low, 351/351 errors	docs/evals.md	blocked
 2026-12-01T19:53:56Z	T10	data in evals/data/v1, code in src/evals, inline markers + runtime secrets	built CLI and coverage; no key literal	docs/decisions.md ADR-145..147	ok
 2026-12-01T19:53:56Z	T10	PII held-out committed first and pinned	ADR-017	b58443c	ok
 2026-12-01T19:53:56Z	T10	injection attack set not authored	subagent stopped by a safety classifier; not retried by another route	docs/evals.md	blocked
@@ -19,3 +23,5 @@ timestamp	phase	decision	why	evidence	result
 2026-12-01T20:10:00Z	T13	quarantined output is withheld in the detail view	stored text still holds the injection payload; signals and fingerprint are enough to triage	docs/decisions.md ADR-161; pipeline.test.tsx	ok
 2026-12-01T20:10:00Z	T13	counts, fingerprint and tool come from the call.completed audit event	tool_results has no counts; one source of truth, no schema change	docs/decisions.md ADR-160; apps/web/src/lib/redactions.ts	ok
 2026-12-01T20:10:00Z	T13	pipeline-backed render test with gateway as web devDependency	acceptance needs a pipeline-produced result	docs/decisions.md ADR-162; pipeline.test.tsx	ok
+2026-12-01T21:00:00Z	T10	drop rules without dev matches; fail closed after id words; bound lookbehinds	review of PR 13	72f998f	ok
+2026-12-01T21:00:00Z	T10	PR 13 replaces PR 12 runner and dataset	PR 12 had no attack set	docs/decisions.md ADR-199	ok

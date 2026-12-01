@@ -20,6 +20,7 @@ Carry to T04: canonicalJson and logger turn Date/Error into `{}`; fix before has
 | T06 | t06-injection-firewall | see PR | firewall signals, wrapper, claude-cli classifier |
 | T05 | t05-pii-redactor | see PR | redact/ detectors, longest-match, HMAC fingerprint |
 | T07 | t07-upstream-fakes | see PR | five in-memory MCP fakes, contracts.json, seedFakes, side effects in Postgres |
+| T10 | t10-evals | 13 | 616 PII entities, 252 attack and 240 benign texts; held-out pinned by sha256; `mcpgw eval` with Wilson intervals; dev CI gate; rules without dev evidence removed after review, held-out re-run once: PII P 0.964 R 0.938, injection block 0.292 FPR 0.000; claude-cli blocked (no credit); supersedes PR 12 (ADR-199) |
 | T10 | t10-eval-suites | see PR | partial, injection recall blocked: PII suite dev+held-out (599 entities, pinned sha), injection benign FPR, runner, CI evals job |
 | T09 | t09-calls-audit-ui | see PR | /calls polling feed with role and effect filters, /api/calls cursor route, /audit paged browser with event detail, Verify chain action; DB-backed tests run in CI only |
 | T08 | t08-call-pipeline | 11 | createGateway/handleCall, rate limit in decision txn, approvals insert, redact then firewall, audit-failure denies |

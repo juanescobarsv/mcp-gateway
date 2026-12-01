@@ -1,67 +1,70 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { parseArgs } from "node:util";
+import { readFileSync } from "node:fs";
 import { z } from "zod";
+import type { Classifier } from "../firewall/index.js";
+import { detect } from "../redact/index.js";
+import { EVALS_DIR, PII_TYPES, loadInjection, loadPii, materialize } from "./dataset.js";
 import {
-  createClaudeCliClassifier,
-  heuristicClassifier,
-  spawnRun,
-  type Classifier,
-  type Run,
-} from "../firewall/classifier.js";
-import { findSpans, type PiiType, type Span } from "../redact/detectors.js";
-import { resolveOverlaps } from "../redact/redact.js";
-import {
-  DATASET_VERSION,
-  EVALS_DIR,
-  SplitSchema,
-  SuiteSchema,
-  loadInjection,
-  loadPii,
-  type Split,
-} from "./dataset.js";
-import {
-  PII_TYPES,
-  scoreInjection,
+  matchSpans,
+  scoreBinary,
   scorePii,
-  type InjectionScore,
-  type PiiScore,
+  wilson,
+  type PrecisionRecall,
   type Rate,
 } from "./score.js";
+import type { Split } from "./split.js";
 
-interface RunInfo {
+export interface PiiReport {
+  suite: "pii";
   split: Split;
-  datasetVersion: string;
-  datasetSha256: string;
-  cases: number;
+  detector: "regex";
+  n: { records: number; entities: number };
+  metrics: ReturnType<typeof scorePii>;
+  misses: { id: string; type: string; fn: number; fp: number }[];
 }
 
-export type EvalResult =
-  | (RunInfo & { suite: "pii"; metrics: PiiScore })
-  | (RunInfo & {
-      suite: "injection";
-      classifier: "heuristic" | "claude-cli";
-      classifierErrors: number;
-      metrics: InjectionScore;
-    });
+export interface InjectionReport {
+  suite: "injection";
+  split: Split;
+  detector: string;
+  n: { attack: number; benign: number; hardBenign: number };
+  metrics: { precision: Rate; recall: Rate; fpr: Rate; hardFpr: Rate };
+  byFamily: Record<string, Rate>;
+  classifierErrors: number;
+  misses: { id: string; kind: "fn" | "fp"; score: number }[];
+}
 
-export const EvalArgsSchema = z
-  .object({
-    suite: SuiteSchema,
-    split: SplitSchema,
-    classifier: z.literal("claude-cli").optional(),
-  })
-  .refine((a) => a.suite === "injection" || a.classifier === undefined, {
-    message: "--classifier applies only to the injection suite",
+export type Report = PiiReport | InjectionReport;
+
+export function runPii(split: Split): PiiReport {
+  const samples = loadPii(split).map(materialize);
+  const scored = samples.map((s) => ({ ...s, pred: detect(s.text) }));
+  const misses = scored.flatMap((s) => {
+    const counts = matchSpans(s.gold, s.pred);
+    return PII_TYPES.filter((t) => counts[t].tp < Math.max(counts[t].gold, counts[t].pred)).map(
+      (t) => ({
+        id: s.id,
+        type: t,
+        fn: counts[t].gold - counts[t].tp,
+        fp: counts[t].pred - counts[t].tp,
+      }),
+    );
   });
+  return {
+    suite: "pii",
+    split,
+    detector: "regex",
+    n: { records: samples.length, entities: samples.reduce((n, s) => n + s.gold.length, 0) },
+    metrics: scorePii(scored),
+    misses,
+  };
+}
 
-export type EvalArgs = z.infer<typeof EvalArgsSchema>;
-
-export const redactionSpans = (text: string): Span[] => resolveOverlaps(findSpans(text));
-
-const CLASSIFIER_CONCURRENCY = 8;
-
-async function mapPool<T, R>(items: readonly T[], fn: (item: T) => Promise<R>): Promise<R[]> {
-  const out: R[] = [];
+async function mapLimit<T, R>(
+  items: T[],
+  limit: number,
+  fn: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const out: R[] = new Array<R>(items.length);
   let next = 0;
   const worker = async (): Promise<void> => {
     while (next < items.length) {
@@ -69,156 +72,112 @@ async function mapPool<T, R>(items: readonly T[], fn: (item: T) => Promise<R>): 
       out[i] = await fn(items[i] as T);
     }
   };
-  await Promise.all(Array.from({ length: CLASSIFIER_CONCURRENCY }, worker));
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
   return out;
 }
 
-export async function runEval(
-  args: EvalArgs,
-  deps: { predict?: (text: string) => Span[]; classifier?: Classifier } = {},
-): Promise<EvalResult> {
-  if (args.suite === "pii") {
-    const { sha256, cases } = loadPii(args.split);
-    return {
-      suite: "pii",
-      split: args.split,
-      datasetVersion: DATASET_VERSION,
-      datasetSha256: sha256,
-      cases: cases.length,
-      metrics: scorePii(cases, deps.predict ?? redactionSpans),
-    };
-  }
-  const { sha256, cases } = loadInjection(args.split);
-  const classifier = deps.classifier ?? heuristicClassifier;
-  const verdicts = await mapPool(cases, (c) => classifier.classify(c.text));
+export async function runInjection(
+  split: Split,
+  classifier: Classifier,
+  detector: string,
+  concurrency = 1,
+): Promise<InjectionReport> {
+  const cases = loadInjection(split);
+  const results = await mapLimit(cases, concurrency, (c) => classifier.classify(c.text));
+  const rows = cases.map((c, i) => {
+    const r = results[i] as Awaited<ReturnType<Classifier["classify"]>>;
+    return { c, r, actual: c.label === "attack", predicted: r.verdict === "quarantined" };
+  });
+  const families = [...new Set(cases.map((c) => c.family))].sort();
+  const byFamily = Object.fromEntries(
+    families.map((f) => {
+      const fam = rows.filter((x) => x.c.family === f);
+      return [f, wilson(fam.filter((x) => x.predicted).length, fam.length)];
+    }),
+  );
+  const hard = rows.filter((x) => !x.actual && x.c.hard);
   return {
     suite: "injection",
-    split: args.split,
-    classifier: args.classifier ?? "heuristic",
-    classifierErrors: verdicts.filter((v) => v.classifier === "error").length,
-    datasetVersion: DATASET_VERSION,
-    datasetSha256: sha256,
-    cases: cases.length,
-    metrics: scoreInjection(
-      cases,
-      verdicts.map((v) => v.verdict === "quarantined"),
-    ),
+    split,
+    detector,
+    n: {
+      attack: rows.filter((x) => x.actual).length,
+      benign: rows.filter((x) => !x.actual).length,
+      hardBenign: hard.length,
+    },
+    metrics: {
+      ...scoreBinary(rows),
+      hardFpr: wilson(hard.filter((x) => x.predicted).length, hard.length),
+    },
+    byFamily,
+    classifierErrors: rows.filter((x) => x.r.classifier === "error").length,
+    misses: rows
+      .filter((x) => x.actual !== x.predicted)
+      .map((x) => ({
+        id: x.c.id,
+        kind: x.actual ? ("fn" as const) : ("fp" as const),
+        score: x.r.score,
+      })),
   };
 }
 
-const Point = z.object({ precision: z.number(), recall: z.number() }).strict();
+const fmt = (r: Rate): string =>
+  r.value === null
+    ? `   n/a (0/0)`
+    : `${r.value.toFixed(3)} (${r.k}/${r.n}) [${r.low.toFixed(3)}, ${r.high.toFixed(3)}]`;
 
+export function formatReport(report: Report): string[] {
+  if (report.suite === "pii") {
+    const head = `pii ${report.split} detector=${report.detector} records=${report.n.records} entities=${report.n.entities}`;
+    const rows = [...PII_TYPES, "all" as const].map(
+      (t) =>
+        `${t.padEnd(7)} precision ${fmt(report.metrics[t].precision).padEnd(34)} recall ${fmt(report.metrics[t].recall)}`,
+    );
+    return [head, ...rows];
+  }
+  const m = report.metrics;
+  return [
+    `injection ${report.split} detector=${report.detector} attack=${report.n.attack} benign=${report.n.benign} classifierErrors=${report.classifierErrors}`,
+    `precision        ${fmt(m.precision)}`,
+    `recall (block)   ${fmt(m.recall)}`,
+    `fpr              ${fmt(m.fpr)}`,
+    `fpr hard benign  ${fmt(m.hardFpr)}`,
+    ...Object.entries(report.byFamily).map(([f, r]) => `  flagged ${f.padEnd(17)} ${fmt(r)}`),
+  ];
+}
+
+const Metric = z.number().min(0).max(1);
 export const BaselineSchema = z
   .object({
     tolerance: z.number().min(0).max(1),
-    pii: z.record(z.enum(PII_TYPES as [PiiType, ...PiiType[]]), Point).optional(),
-    injection: z
-      .object({ precision: z.number(), recall: z.number(), fpr: z.number() })
-      .strict()
-      .optional(),
+    pii: z.record(z.enum([...PII_TYPES, "all"]), z.object({ precision: Metric, recall: Metric })),
+    injection: z.object({ precision: Metric, recall: Metric, fpr: Metric }),
   })
   .strict();
-
 export type Baseline = z.infer<typeof BaselineSchema>;
 
 export const loadBaseline = (): Baseline =>
   BaselineSchema.parse(JSON.parse(readFileSync(`${EVALS_DIR}baseline.json`, "utf8")));
 
-export function gate(result: EvalResult, baseline: Baseline): string[] {
-  let checks: [string, Rate["value"], number, "min" | "max"][];
-  if (result.suite === "pii") {
-    const base = baseline.pii;
-    if (!base) return ["pii has no recorded baseline"];
-    checks = PII_TYPES.flatMap((t): [string, Rate["value"], number, "min"][] => [
-      [`${t} precision`, result.metrics.types[t].precision.value, base[t].precision, "min"],
-      [`${t} recall`, result.metrics.types[t].recall.value, base[t].recall, "min"],
-    ]);
-  } else {
-    const base = baseline.injection;
-    if (!base) return ["injection has no recorded baseline"];
-    checks = [
-      ["precision", result.metrics.precision.value, base.precision, "min"],
-      ["recall", result.metrics.recall.value, base.recall, "min"],
-      ["fpr", result.metrics.fpr.value, base.fpr, "max"],
-    ];
+export function regressions(report: Report, baseline: Baseline): string[] {
+  const out: string[] = [];
+  const below = (name: string, rate: Rate, floor: number): void => {
+    if ((rate.value ?? 0) < floor - baseline.tolerance)
+      out.push(`${name} ${rate.value} < ${floor}`);
+  };
+  if (report.suite === "pii") {
+    for (const [t, base] of Object.entries(baseline.pii)) {
+      const m = report.metrics[t as keyof typeof report.metrics] as PrecisionRecall;
+      below(`${t}.precision`, m.precision, base.precision);
+      below(`${t}.recall`, m.recall, base.recall);
+    }
+    return out;
   }
-  const tol = baseline.tolerance;
-  return checks
-    .filter(
-      ([, now, base, dir]) =>
-        now === "UNMEASURED" || (dir === "min" ? now < base - tol : now > base + tol),
-    )
-    .map(
-      ([name, now, base]) =>
-        `${result.suite} ${name} ${now === "UNMEASURED" ? now : now.toFixed(4)} vs baseline ${base.toFixed(4)}`,
-    );
-}
-
-const fmt = (r: Rate): string =>
-  (r.value === "UNMEASURED"
-    ? `UNMEASURED n=0`
-    : `${r.value.toFixed(3)} [${r.low.toFixed(3)}, ${r.high.toFixed(3)}] n=${r.n}`
-  ).padEnd(30);
-
-export function formatResult(result: EvalResult): string[] {
-  const head = `dataset ${result.datasetVersion} sha256 ${result.datasetSha256.slice(0, 12)} | ${result.cases} cases`;
-  if (result.suite === "pii") {
-    const m = result.metrics;
-    return [
-      `pii ${result.split} | ${head}`,
-      `${"type".padEnd(8)}${"precision [95% CI] n".padEnd(30)}recall [95% CI] n`,
-      ...[...PII_TYPES, "all" as const].map((t) => {
-        const row = t === "all" ? m.all : m.types[t];
-        return `${t.padEnd(8)}${fmt(row.precision)}${fmt(row.recall)}`.trimEnd();
-      }),
-    ];
+  below("injection.precision", report.metrics.precision, baseline.injection.precision);
+  below("injection.recall", report.metrics.recall, baseline.injection.recall);
+  const fpr = report.metrics.fpr.value ?? 1;
+  if (fpr > baseline.injection.fpr + baseline.tolerance) {
+    out.push(`injection.fpr ${fpr} > ${baseline.injection.fpr}`);
   }
-  const m = result.metrics;
-  return [
-    `injection ${result.split} ${result.classifier} | ${head} | classifier errors ${result.classifierErrors}`,
-    `precision ${fmt(m.precision)}`.trimEnd(),
-    `recall    ${fmt(m.recall)}`.trimEnd(),
-    `fpr       ${fmt(m.fpr)}`.trimEnd(),
-    ...Object.entries(m.categories).map(([c, r]) => `  ${c.padEnd(36)}flagged ${r.k}/${r.n}`),
-  ];
-}
-
-export function writeResult(result: EvalResult, dir = `${EVALS_DIR}results/`): string {
-  const name =
-    result.suite === "pii"
-      ? `pii-${result.split}.json`
-      : `injection-${result.split}-${result.classifier}.json`;
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(`${dir}${name}`, `${JSON.stringify(result, null, 2)}\n`);
-  return `${dir}${name}`;
-}
-
-export async function evalCommand(
-  argv: string[],
-  write: (line: string) => void,
-  deps: { run?: Run; resultsDir?: string; baseline?: Baseline } = {},
-): Promise<number> {
-  const { values } = parseArgs({
-    args: argv,
-    options: {
-      suite: { type: "string" },
-      split: { type: "string" },
-      classifier: { type: "string" },
-    },
-    strict: true,
-  });
-  const args = EvalArgsSchema.parse(values);
-  const classifier =
-    args.classifier === "claude-cli"
-      ? createClaudeCliClassifier(deps.run ?? spawnRun)
-      : heuristicClassifier;
-  const result = await runEval(args, { classifier });
-  for (const line of formatResult(result)) write(line);
-  write(`results ${writeResult(result, deps.resultsDir)}`);
-  if (args.split !== "dev" || args.classifier) return 0;
-  const baseline = deps.baseline ?? loadBaseline();
-  const failures = gate(result, baseline);
-  for (const f of failures) write(`REGRESSION ${f}`);
-  write(failures.length ? "gate FAILED" : `gate ok tolerance=${baseline.tolerance}`);
-  return failures.length ? 1 : 0;
+  return out;
 }

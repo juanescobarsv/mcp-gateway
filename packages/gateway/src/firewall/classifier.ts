@@ -1,4 +1,7 @@
 import { spawn } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { z } from "zod";
 import type { InjectionVerdict } from "@mcpgw/shared";
 import { QUARANTINE_THRESHOLD, scoreText } from "./signals.js";
@@ -30,7 +33,8 @@ export function createClaudeCliClassifier(run: Run, timeoutMs = 20_000): Classif
     async classify(text) {
       const base = scoreText(text);
       try {
-        const out = await run("claude", ["-p", PROMPT], text, timeoutMs);
+        const args = ["-p", PROMPT, "--tools", "", "--strict-mcp-config"];
+        const out = await run("claude", args, text, timeoutMs);
         const { score } = ModelOutputSchema.parse(JSON.parse(out));
         const merged = Math.max(base.score, score);
         return {
@@ -46,21 +50,34 @@ export function createClaudeCliClassifier(run: Run, timeoutMs = 20_000): Classif
   };
 }
 
+const CHILD_ENV = ["PATH", "HOME", "USER", "LANG", "TMPDIR", "ANTHROPIC_API_KEY"];
+const MAX_STDOUT_BYTES = 64 * 1024;
+
 export const spawnRun: Run = (cmd, args, stdin, timeoutMs) =>
   new Promise((resolve, reject) => {
-    const child = spawn(cmd, args, { stdio: ["pipe", "pipe", "ignore"] });
+    const cwd = mkdtempSync(join(tmpdir(), "mcpgw-classifier-"));
+    const env = Object.fromEntries(
+      CHILD_ENV.flatMap((k) => (process.env[k] ? [[k, process.env[k]]] : [])),
+    );
+    const child = spawn(cmd, args, { stdio: ["pipe", "pipe", "ignore"], cwd, env });
     let out = "";
-    const timer = setTimeout(() => {
+    const cleanup = (): void => {
+      clearTimeout(timer);
+      rmSync(cwd, { recursive: true, force: true });
+    };
+    const fail = (e: Error): void => {
+      cleanup();
       child.kill("SIGKILL");
-      reject(new Error("classifier timeout"));
-    }, timeoutMs);
-    child.stdout.on("data", (d: Buffer) => (out += d.toString()));
-    child.on("error", (e) => {
-      clearTimeout(timer);
       reject(e);
+    };
+    const timer = setTimeout(() => fail(new Error("classifier timeout")), timeoutMs);
+    child.stdout.on("data", (d: Buffer) => {
+      out += d.toString();
+      if (out.length > MAX_STDOUT_BYTES) fail(new Error("classifier output too large"));
     });
+    child.on("error", fail);
     child.on("close", () => {
-      clearTimeout(timer);
+      cleanup();
       resolve(out);
     });
     child.stdin.on("error", () => undefined);

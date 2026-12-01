@@ -217,6 +217,27 @@ A PII case is text with `[[type|value]]` markers; the loader strips them and com
 ## ADR-147 Gate is per suite and fails closed (2026-12-01)
 
 CI runs the dev split with the deterministic detectors only. A metric that drops more than the recorded tolerance (0.02 absolute) below `evals/baseline.json`, or an FPR that rises more than 0.02 above it, fails the job. A suite with no recorded baseline fails the gate. The claude-cli classifier and the held-out split are never gated. CI gates the PII suite only until the injection attack set and its baseline exist.
+
+## ADR-195 Eval split hashes the source group; secrets stored as seeds (2026-12-01)
+
+ADR-017 splits by a seeded hash of case id. T10 hashes the case's `group` (the PII template or the injection payload) with seed `mcpgw-evals-v1`, so variants of one source never straddle dev and held-out. The realised ratio is about 2.3:1 (PII entities) and 2.5:1 (injection texts). API-key entities are stored as `{secret, seed}` and built at runtime. Span scoring follows ADR-146.
+
+## ADR-196 Detector and signal tuning, and the held-out reset (2026-12-01)
+
+07c0a18 tuned the detectors and signals and claimed dev-only evidence, but four alternatives (`model` id word, `token` key prefix, Spanish `instrucciones`, `if you are an AI`) matched no dev case and one held-out group each, so the first held-out run was contaminated. 72f998f removed those four and every other alternative with zero dev matches. It also limited the id-word exemptions to `sku` and `part number` before an SSN and `IMEI` before exactly 15 digits, so other valid cards and SSNs are still redacted. Every remaining rule matches dev data and has a unit test. The held-out split was run once more after that, and docs/evals.md reports only that run. The same author wrote the held-out templates, so held-out is not fully independent.
+
+## ADR-197 CI eval gate covers both suites (2026-12-01)
+
+The `evals` job (read-only token) runs both dev suites against `evals/baseline.json` with the tolerance and fail-closed rules of ADR-147, now that an attack set and an injection baseline exist. Held-out and claude-cli runs are never gated or run in CI.
+
+## ADR-198 claude-cli classifier unmeasured and sandboxed (2026-12-01)
+
+The dev run with `ANTHROPIC_API_KEY_DEMO` returned 351 of 351 classifier errors ("Credit balance is too low"), so a run with any classifier error exits 1 and is not reported. The CLI runs with `--tools ""` and `--strict-mcp-config`, in an empty temp directory, with an allowlisted environment and a 64 KB stdout cap. The prompt and model routing stay unchanged until a measured run can justify a change.
+
+## ADR-199 PR 13 replaces PR 12's eval runner and dataset (2026-12-01)
+
+PR 12 merged a parallel T10 with no attack set, so injection recall was unmeasurable; PR 13's dataset and runner measure both suites, so `evals/data/v1` and PR 12's runner are removed and ADR-145 to 147 stay as history.
+
 ## ADR-140 Web reads the audit chain through a gateway subpath export (2026-12-01)
 
 `apps/web` depends on `@mcpgw/gateway` via `workspace:*`. The gateway exposes `./audit` (append, verifyChain), so the "Verify chain" action reuses the one verifier instead of a second copy. The Postgres test helper stays out of the package exports; web tests reach it through the `@mcpgw/test-db` alias. Turbo already builds dependencies before web.

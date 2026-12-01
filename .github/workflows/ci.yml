@@ -39,6 +39,8 @@ jobs:
       - run: pnpm build
   evals:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -46,4 +48,7 @@ jobs:
         with: { node-version: lts/*, cache: pnpm }
       - run: pnpm install --frozen-lockfile
       - run: pnpm turbo run build --filter=@mcpgw/gateway
-      - run: node packages/gateway/dist/bin.js eval --suite pii --split dev
+      - name: PII dev split against evals/baseline.json
+        run: node packages/gateway/dist/bin.js eval --suite pii --split dev
+      - name: Injection dev split against evals/baseline.json
+        run: node packages/gateway/dist/bin.js eval --suite injection --split dev

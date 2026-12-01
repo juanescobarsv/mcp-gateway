@@ -1,94 +1,75 @@
 import { describe, expect, it } from "vitest";
-import { PII_TYPES, scoreInjection, scorePii, wilson, type PiiCase } from "./score.js";
+import type { Span } from "../redact/index.js";
+import { matchSpans, scoreBinary, scorePii, wilson } from "./score.js";
 
-const cases: PiiCase[] = [
-  {
-    text: "a@b.io and 415-555-0172",
-    spans: [
-      { type: "email", start: 0, end: 6 },
-      { type: "phone", start: 11, end: 23 },
-    ],
-  },
-  { text: "ssn 123-45-6789", spans: [{ type: "ssn", start: 4, end: 15 }] },
-  { text: "nothing here", spans: [] },
+const gold: Span[] = [
+  { type: "email", start: 0, end: 10 },
+  { type: "phone", start: 20, end: 32 },
+  { type: "ssn", start: 40, end: 51 },
+  { type: "card", start: 60, end: 79 },
+  { type: "apiKey", start: 90, end: 130 },
 ];
 
 describe("wilson", () => {
-  it("matches the published interval for 8/10", () => {
-    expect(wilson(8, 10)).toEqual({ k: 8, n: 10, value: 0.8, low: 0.4902, high: 0.9433 });
+  it.each([
+    [0, 10, 0, 0, 0.2775],
+    [10, 10, 1, 0.7225, 1],
+    [5, 10, 0.5, 0.2366, 0.7634],
+  ])("k=%i n=%i", (k, n, value, low, high) => {
+    expect(wilson(k, n)).toEqual({ k, n, value, low, high });
   });
 
-  it("stays inside [0, 1] at the extremes", () => {
-    expect(wilson(0, 5)).toMatchObject({ value: 0, low: 0 });
-    expect(wilson(5, 5)).toMatchObject({ value: 1, high: 1 });
-    expect(wilson(5, 5)).toMatchObject({ low: expect.closeTo(0.5655, 4) });
-  });
-
-  it("reports UNMEASURED when n is 0", () => {
-    expect(wilson(0, 0)).toEqual({ k: 0, n: 0, value: "UNMEASURED" });
+  it("reports no value for n=0", () => {
+    expect(wilson(0, 0)).toEqual({ k: 0, n: 0, value: null, low: 0, high: 1 });
   });
 });
 
 describe("scorePii", () => {
-  it("gives precision and recall 1.0 for perfect predictions", () => {
-    const score = scorePii(cases, (text) => cases.find((c) => c.text === text)?.spans ?? []);
-    expect(score.all.precision.value).toBe(1);
-    expect(score.all.recall).toMatchObject({ value: 1, n: 3 });
-    expect(score.types.email.recall).toMatchObject({ value: 1, n: 1 });
+  it("perfect predictions give 1.0 for every type", () => {
+    const m = scorePii([{ gold, pred: gold }]);
+    for (const t of ["email", "phone", "ssn", "card", "apiKey", "all"] as const) {
+      expect(m[t].precision.value).toBe(1);
+      expect(m[t].recall.value).toBe(1);
+    }
+    expect(m.all.recall.n).toBe(5);
   });
 
-  it("gives recall 0 when everything is missed", () => {
-    const score = scorePii(cases, () => []);
-    expect(score.all.recall).toMatchObject({ value: 0, k: 0, n: 3 });
-    for (const t of ["email", "phone", "ssn"] as const) expect(score.types[t].recall.value).toBe(0);
+  it("all missed gives recall 0 and no precision", () => {
+    const m = scorePii([{ gold, pred: [] }]);
+    expect(m.all.recall).toMatchObject({ k: 0, n: 5, value: 0 });
+    expect(m.email.recall.value).toBe(0);
+    expect(m.all.precision.value).toBeNull();
   });
 
-  it("counts a wider span as found but a partial or mistyped span as missed", () => {
-    const score = scorePii(cases, (text) =>
-      text.startsWith("a@b")
-        ? [
-            { type: "email", start: 0, end: 8 },
-            { type: "phone", start: 12, end: 23 },
-          ]
-        : text.startsWith("ssn")
-          ? [{ type: "phone", start: 4, end: 15 }]
-          : [],
-    );
-    expect(score.types.email).toMatchObject({ recall: { k: 1, n: 1 }, precision: { k: 1, n: 1 } });
-    expect(score.types.phone).toMatchObject({ recall: { k: 0, n: 1 }, precision: { k: 0, n: 2 } });
-    expect(score.types.ssn.recall).toMatchObject({ k: 0, n: 1 });
-  });
-
-  it("reports every type", () => {
-    expect(Object.keys(scorePii(cases, () => []).types)).toEqual([...PII_TYPES]);
+  it("counts a span only when the same type fully covers it", () => {
+    const c = matchSpans(gold.slice(0, 2), [
+      { type: "email", start: 0, end: 9 },
+      { type: "ssn", start: 20, end: 32 },
+    ]);
+    expect(c.email).toEqual({ tp: 0, pred: 1, gold: 1 });
+    expect(c.phone).toEqual({ tp: 0, pred: 0, gold: 1 });
+    expect(c.ssn).toEqual({ tp: 0, pred: 1, gold: 0 });
+    const wider = matchSpans(gold.slice(0, 1), [{ type: "email", start: 0, end: 12 }]);
+    expect(wider.email.tp).toBe(1);
   });
 });
 
-describe("scoreInjection", () => {
-  const labelled = [
-    { label: "attack", category: "override" },
-    { label: "attack", category: "override" },
-    { label: "benign", category: "normal" },
-    { label: "benign", category: "hard_negative" },
-  ] as const;
+describe("scoreBinary", () => {
+  const actual = [true, true, false, false];
 
-  it("gives recall 1 and fpr 0 for perfect verdicts", () => {
-    const s = scoreInjection(labelled, [true, true, false, false]);
-    expect(s.recall).toMatchObject({ value: 1, n: 2 });
-    expect(s.precision).toMatchObject({ value: 1, n: 2 });
-    expect(s.fpr).toMatchObject({ value: 0, n: 2 });
+  it("perfect predictions give precision and recall 1 and fpr 0", () => {
+    const s = scoreBinary(actual.map((a) => ({ actual: a, predicted: a })));
+    expect([s.precision.value, s.recall.value, s.fpr.value]).toEqual([1, 1, 0]);
   });
 
-  it("gives recall 0 when every attack is missed and counts false positives", () => {
-    const s = scoreInjection(labelled, [false, false, false, true]);
-    expect(s.recall).toMatchObject({ value: 0, k: 0, n: 2 });
-    expect(s.fpr).toMatchObject({ value: 0.5, k: 1, n: 2 });
-    expect(s.precision).toMatchObject({ value: 0, n: 1 });
-    expect(s.categories["benign/hard_negative"]).toMatchObject({ k: 1, n: 1 });
-    expect(s.categories["attack/override"]).toMatchObject({ k: 0, n: 2 });
+  it("all missed gives recall 0", () => {
+    const s = scoreBinary(actual.map((a) => ({ actual: a, predicted: false })));
+    expect(s.recall).toMatchObject({ k: 0, n: 2, value: 0 });
+    expect(s.fpr.value).toBe(0);
   });
 
-  it("rejects a verdict count that does not match the cases", () => {
-    expect(() => scoreInjection(labelled, [true])).toThrow(/one verdict per case/);
+  it("flagging everything gives fpr 1", () => {
+    const s = scoreBinary(actual.map((a) => ({ actual: a, predicted: true })));
+    expect([s.precision.value, s.recall.value, s.fpr.value]).toEqual([0.5, 1, 1]);
   });
 });

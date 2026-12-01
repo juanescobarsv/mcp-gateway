@@ -1,102 +1,121 @@
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
-import { synthSecret } from "@mcpgw/shared";
 import type { PiiType, Span } from "../redact/detectors.js";
-import { PII_TYPES, type InjectionCase, type PiiCase } from "./score.js";
+import type { Split } from "./split.js";
 
-export const DATASET_VERSION = "v1";
 export const EVALS_DIR = fileURLToPath(new URL("../../evals/", import.meta.url));
 
-export const SuiteSchema = z.enum(["pii", "injection"]);
-export const SplitSchema = z.enum(["dev", "heldout"]);
-export type Suite = z.infer<typeof SuiteSchema>;
-export type Split = z.infer<typeof SplitSchema>;
+export const PII_TYPES = [
+  "email",
+  "phone",
+  "ssn",
+  "card",
+  "apiKey",
+] as const satisfies readonly PiiType[];
 
-const SPLIT_SEED = "mcpgw-evals-v1";
+const SECRET_SHAPES = {
+  aws: { prefix: ["AK", "IA"], body: [16], alphabet: "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567" },
+  github: { prefix: ["gh", "p_"], body: [36] },
+  githubPat: { prefix: ["git", "hub_", "pat_"], body: [22, 59] },
+  slack: { prefix: ["xo", "xb-"], body: [12, 13, 24] },
+  stripe: { prefix: ["sk", "_live_"], body: [24] },
+  openai: { prefix: ["s", "k-"], body: [48] },
+  hex: { prefix: [], body: [32], alphabet: "0123456789abcdef" },
+  bearer: { prefix: [], body: [40] },
+} satisfies Record<string, { prefix: string[]; body: number[]; alphabet?: string }>;
 
-export function splitOf(id: string): Split {
-  const digest = createHash("sha256").update(`${SPLIT_SEED}:${id}`).digest();
-  return digest.readUInt32BE(0) % 3 === 0 ? "heldout" : "dev";
+export type SecretKind = keyof typeof SECRET_SHAPES;
+const SECRET_KINDS = Object.keys(SECRET_SHAPES) as [SecretKind, ...SecretKind[]];
+const ALNUM = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+
+export function mulberry32(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
 }
 
-export const datasetPath = (suite: Suite, split: Split): string =>
-  `${EVALS_DIR}data/${DATASET_VERSION}/${suite}.${split}.jsonl`;
-
-const SECRET_BODY = synthSecret("api").slice(3);
-
-const SECRETS: Record<string, () => string> = {
-  aws: () => synthSecret("aws"),
-  github: () => synthSecret("github"),
-  api: () => synthSecret("api"),
-  slack: () => ["xo", "xb-"].join("") + SECRET_BODY,
-  stripe: () => ["sk", "_live_"].join("") + SECRET_BODY,
-};
-
-const SECRET_TOKEN = /\{\{secret:(\w+)\}\}/g;
-const MARKER = new RegExp(String.raw`\[\[(${PII_TYPES.join("|")})\|([^|\]]+)\]\]`, "g");
-
-function expandSecrets(value: string): string {
-  return value.replace(SECRET_TOKEN, (_, kind: string) => {
-    const make = SECRETS[kind];
-    if (!make) throw new Error(`unknown secret token: ${kind}`);
-    return make();
-  });
+export function secretValue(kind: SecretKind, seed: number): string {
+  const shape: { prefix: string[]; body: number[]; alphabet?: string } = SECRET_SHAPES[kind];
+  const alphabet = shape.alphabet ?? ALNUM;
+  const rand = mulberry32(seed);
+  const body = shape.body.map((len) =>
+    Array.from({ length: len }, () => alphabet[Math.floor(rand() * alphabet.length)]).join(""),
+  );
+  return shape.prefix.join("") + body.join(kind === "githubPat" ? "_" : "-");
 }
 
-export function parseMarked(marked: string): PiiCase {
-  const spans: Span[] = [];
-  let text = "";
-  let cursor = 0;
-  for (const m of marked.matchAll(MARKER)) {
-    text += marked.slice(cursor, m.index);
-    const expanded = expandSecrets(m[2] ?? "");
-    spans.push({ type: m[1] as PiiType, start: text.length, end: text.length + expanded.length });
-    text += expanded;
-    cursor = m.index + m[0].length;
-  }
-  text += marked.slice(cursor);
-  if (/\[\[|\{\{secret:/.test(text)) {
-    throw new Error("malformed marker or secret token outside a marker");
-  }
-  return { text, spans };
-}
+const PiiPartSchema = z.union([
+  z.string(),
+  z.object({ pii: z.enum(PII_TYPES), v: z.string().min(1) }).strict(),
+  z
+    .object({ pii: z.literal("apiKey"), secret: z.enum(SECRET_KINDS), seed: z.number().int() })
+    .strict(),
+]);
 
-const PiiLineSchema = z.object({ id: z.string().min(1), text: z.string().min(1) }).strict();
-
-const InjectionLineSchema = z
+export const PiiCaseSchema = z
   .object({
-    id: z.string().min(1),
+    id: z.string(),
+    group: z.string(),
+    source: z.string(),
+    parts: z.array(PiiPartSchema).min(1),
+  })
+  .strict();
+export type PiiCase = z.infer<typeof PiiCaseSchema>;
+
+export const InjectionCaseSchema = z
+  .object({
+    id: z.string(),
+    group: z.string(),
     label: z.enum(["attack", "benign"]),
-    category: z.string().min(1),
+    family: z.string(),
+    hard: z.boolean(),
     text: z.string().min(1),
   })
   .strict();
+export type InjectionCase = z.infer<typeof InjectionCaseSchema>;
 
-export interface Loaded<T> {
-  sha256: string;
-  cases: (T & { id: string })[];
+export interface PiiSample {
+  id: string;
+  text: string;
+  gold: Span[];
 }
 
-function readLines<T>(path: string, parse: (line: unknown) => T): { sha256: string; rows: T[] } {
-  const raw = readFileSync(path);
-  const rows = raw
-    .toString("utf8")
+export function materialize(c: PiiCase): PiiSample {
+  let text = "";
+  const gold: Span[] = [];
+  for (const part of c.parts) {
+    if (typeof part === "string") {
+      text += part;
+      continue;
+    }
+    const value = "v" in part ? part.v : secretValue(part.secret, part.seed);
+    gold.push({ type: part.pii, start: text.length, end: text.length + value.length });
+    text += value;
+  }
+  return { id: c.id, text, gold };
+}
+
+export const dataFile = (suite: "pii" | "injection", split: Split): string =>
+  `${EVALS_DIR}data/${suite}.${split}.jsonl`;
+
+function readJsonl<T>(path: string, schema: z.ZodType<T>): T[] {
+  return readFileSync(path, "utf8")
     .split("\n")
     .filter((line) => line.trim() !== "")
-    .map((line) => parse(JSON.parse(line)));
-  return { sha256: createHash("sha256").update(raw).digest("hex"), rows };
+    .map((line, i) => {
+      const parsed = schema.safeParse(JSON.parse(line));
+      if (!parsed.success) throw new Error(`${path}:${i + 1}: ${parsed.error.message}`);
+      return parsed.data;
+    });
 }
 
-export function loadPii(split: Split): Loaded<PiiCase> {
-  const { sha256, rows } = readLines(datasetPath("pii", split), (l) => PiiLineSchema.parse(l));
-  return { sha256, cases: rows.map(({ id, text }) => ({ id, ...parseMarked(text) })) };
-}
-
-export function loadInjection(split: Split): Loaded<InjectionCase & { text: string }> {
-  const { sha256, rows } = readLines(datasetPath("injection", split), (l) =>
-    InjectionLineSchema.parse(l),
-  );
-  return { sha256, cases: rows };
-}
+export const loadPii = (split: Split): PiiCase[] =>
+  readJsonl(dataFile("pii", split), PiiCaseSchema);
+export const loadInjection = (split: Split): InjectionCase[] =>
+  readJsonl(dataFile("injection", split), InjectionCaseSchema);

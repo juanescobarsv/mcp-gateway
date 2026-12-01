@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { synthSecret, type RedactionCounts } from "@mcpgw/shared";
+import { findSpans } from "./detectors.js";
 import { redact } from "./redact.js";
 
 const KEY = ["test", "hmac", "key"].join("-");
@@ -108,6 +109,61 @@ describe("redact", () => {
     const serialized = JSON.stringify(a);
     for (const raw of ["jane.doe@example.com", "123-45-6789", synthSecret("api")]) {
       expect(serialized).not.toContain(raw);
+    }
+  });
+
+  it.each([
+    ["call +44 20 7946 0958 today", { phone: 1 }],
+    ["my social is 219099999 thanks", { ssn: 1 }],
+    ['"ssn": "219099999"', { ssn: 1 }],
+    ["order total 219099999 units", {}],
+    ["part number 219-09-9999 back-ordered", {}],
+    ["SKU 219-09-9999 and ssn 219-09-9999", { ssn: 1 }],
+    ["Device IMEI 490154203237518", {}],
+    ["card 4111111111111111 on file", { card: 1 }],
+    [`token: ${["git", "hub_", "pat_"].join("")}${"Q7x".repeat(20)}`, { apiKey: 1 }],
+    [`STRIPE_SECRET=${genericValue}`, { apiKey: 1 }],
+    ["api_key: process.env.STRIPE_SECRET_KEY", {}],
+    ["tax id 219099999 on file", { ssn: 1 }],
+    [`key=${genericValue}`, { apiKey: 1 }],
+  ])("context rules: %s", (input, expected) => {
+    expect(redact(input, KEY).counts).toEqual({ ...ZERO, ...expected });
+  });
+
+  const card = "4111111111111111";
+  it.each([
+    [`Order ${card}`, "card"],
+    ["card on order: 4111 1111 1111 1111", "card"],
+    [`item: ${card}`, "card"],
+    [`invoice # ${card}`, "card"],
+    [`tracking ${card}`, "card"],
+    [`payment ref ${card}`, "card"],
+    [`Ref: ${card}`, "card"],
+    [`serial ${card}`, "card"],
+    [`model ${card}`, "card"],
+    [`IMEI ${card}`, "card"],
+    ["SSN on the order: 219-09-9999", "ssn"],
+    ["customer ref 219-09-9999", "ssn"],
+    ["serial: 219-09-9999", "ssn"],
+    ["order no. 219-09-9999", "ssn"],
+    ["item 219-09-9999", "ssn"],
+    ["model 219-09-9999", "ssn"],
+    [`api_key=import.meta.${"Q7x".repeat(6)}`, "apiKey"],
+    [`api_key=os.environ.${"Q7x".repeat(6)}`, "apiKey"],
+  ])("fails closed after an id-like word: %s", (input, type) => {
+    expect(redact(input, KEY).counts).toEqual({ ...ZERO, [type]: 1 });
+  });
+
+  it.each([
+    ["plain", (pad: string) => pad],
+    ["ssn context", (pad: string) => `ssn is${pad}219099999`],
+    ["key context", (pad: string) => `api_key:${pad}${genericValue}`],
+  ])("scans 100 kB and 200 kB of whitespace in linear time: %s", (_, build) => {
+    for (const size of [100_000, 200_000]) {
+      const input = build(" ".repeat(size));
+      const start = performance.now();
+      findSpans(input);
+      expect(performance.now() - start).toBeLessThan(200);
     }
   });
 

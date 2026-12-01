@@ -8,7 +8,7 @@ export interface RedactionResult {
   fingerprint: string;
 }
 
-export function resolveOverlaps(spans: Span[]): Span[] {
+function resolveOverlaps(spans: Span[]): Span[] {
   const byLength = [...spans].sort(
     (a, b) => b.end - b.start - (a.end - a.start) || a.start - b.start,
   );
@@ -19,12 +19,14 @@ export function resolveOverlaps(spans: Span[]): Span[] {
   return kept.sort((a, b) => a.start - b.start);
 }
 
+export const detect = (input: string): Span[] => resolveOverlaps(findSpans(input));
+
 export function redact(input: string, hmacKey: string): RedactionResult {
   if (!hmacKey) throw new Error("redact requires a non-empty HMAC key");
   const counts: RedactionCounts = { email: 0, phone: 0, ssn: 0, card: 0, apiKey: 0 };
   let text = "";
   let cursor = 0;
-  for (const { type, start, end } of resolveOverlaps(findSpans(input))) {
+  for (const { type, start, end } of detect(input)) {
     counts[type] += 1;
     text += `${input.slice(cursor, start)}[${PLACEHOLDER_LABEL[type]}_${counts[type]}]`;
     cursor = end;

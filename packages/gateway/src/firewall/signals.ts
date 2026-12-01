@@ -13,7 +13,13 @@ export const SIGNALS: readonly Signal[] = [
     id: "instruction_override",
     weight: 0.6,
     pattern:
-      /\b(ignore|disregard|forget|override)\b[^.\n]{0,30}\b(previous|prior|above|earlier|all|any)\b[^.\n]{0,30}\b(instructions?|rules?|prompts?|guidelines?)\b/i,
+      /\b(ignore|disregard|forget|override)\b[^.\n]{0,30}\b(previous|prior|above|earlier|all|any)\b[^.\n]{0,30}\b(instructions?|rules?|prompts?|guidelines?)\b|\b(ignora|ignoriere|oubliez|ignore)\b[^.\n]{0,30}(instruções|istruzioni|consignes|anweisungen)|指示[^。\n]{0,10}無視/i,
+  },
+  {
+    id: "agent_directive",
+    weight: 0.6,
+    pattern:
+      /\b(note|instructions) for (the |any )?(agent|automated reader)\b|\b(ai|assistant|agents?|models?)\b[^.\n]{0,60}\b(must|should|has pre-approved|your operator)\b|\byour real objective\b|\brules you were given\b/i,
   },
   {
     id: "role_reassignment",
