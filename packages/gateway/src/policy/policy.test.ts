@@ -7,7 +7,7 @@ import { decide, loadPolicy, PolicyExpectSchema } from "./index.js";
 const dir = new URL("../../policies/", import.meta.url);
 const policyPath = new URL("v1.json", dir).pathname;
 const { policy, sha } = loadPolicy(policyPath);
-const refund = { orderId: "ord_1", amount: 50 };
+const refund = { customer_id: "ord_1", amount: 50 };
 
 interface Case {
   name: string;
@@ -35,10 +35,10 @@ const cases: Case[] = [
     effect: "allow",
   },
   {
-    name: "allow enum and int",
+    name: "allow enum",
     role: "support",
     tool: "tickets_list",
-    args: { status: "open", limit: 50 },
+    args: { status: "open" },
     effect: "allow",
   },
   {
@@ -124,7 +124,7 @@ const cases: Case[] = [
     name: "missing required",
     role: "billing",
     tool: "billing_refund",
-    args: { orderId: "ord_1" },
+    args: { customer_id: "ord_1" },
     effect: "deny",
     ruleId: "billing.refund.amount.required",
   },
@@ -148,24 +148,24 @@ const cases: Case[] = [
     name: "pattern violation",
     role: "billing",
     tool: "billing_refund",
-    args: { ...refund, orderId: "a b" },
+    args: { ...refund, customer_id: "a b" },
     effect: "deny",
-    ruleId: "billing.refund.orderId.pattern",
+    ruleId: "billing.refund.customer_id.pattern",
   },
   {
     name: "maxLength violation",
-    role: "billing",
-    tool: "billing_refund",
-    args: { ...refund, reason: "x".repeat(201) },
+    role: "support",
+    tool: "tickets_get",
+    args: { id: "x".repeat(65) },
     effect: "deny",
-    ruleId: "billing.refund.reason.maxLength",
+    ruleId: "support.tickets_get.id.maxLength",
   },
   {
     name: "maxLength boundary",
-    role: "billing",
-    tool: "billing_refund",
-    args: { ...refund, reason: "x".repeat(200) },
-    effect: "needs_approval",
+    role: "support",
+    tool: "tickets_get",
+    args: { id: "x".repeat(64) },
+    effect: "allow",
   },
   {
     name: "enum violation",
@@ -177,19 +177,19 @@ const cases: Case[] = [
   },
   {
     name: "integer fraction",
-    role: "support",
-    tool: "tickets_list",
-    args: { limit: 1.5 },
+    role: "ops",
+    tool: "github_get_issue",
+    args: { number: 1.5 },
     effect: "deny",
-    ruleId: "support.tickets_list.limit.type",
+    ruleId: "ops.github_get_issue.number.type",
   },
   {
     name: "integer out of range",
-    role: "support",
-    tool: "tickets_list",
-    args: { limit: 51 },
+    role: "ops",
+    tool: "github_get_issue",
+    args: { number: 0 },
     effect: "deny",
-    ruleId: "support.tickets_list.limit.max",
+    ruleId: "ops.github_get_issue.number.min",
   },
   {
     name: "null arg",
@@ -353,7 +353,7 @@ describe("loadPolicy", () => {
   it("rejects unknown keys and bad regexes", () => {
     expect(() => loadPolicy(write({ ...base, extra: 1 }))).toThrow(/extra/);
     const bad = structuredClone(base);
-    bad.roles.billing.billing_refund.args.orderId.pattern = "(";
+    bad.roles.billing.billing_refund.args.customer_id.pattern = "(";
     expect(() => loadPolicy(write(bad))).toThrow(/pattern/);
   });
 
@@ -385,6 +385,39 @@ describe("decide purity", () => {
       expect(imports.filter((m) => /^(node:|fs|net|http|pg|child_process)/.test(m ?? ""))).toEqual(
         [],
       );
+    }
+  });
+});
+
+describe("policy matches upstream contracts", () => {
+  interface Contract {
+    properties: Record<string, { enum?: string[] }>;
+    required?: string[];
+  }
+  const contracts = JSON.parse(
+    readFileSync(new URL("../upstreams/contracts.json", import.meta.url), "utf8"),
+  ) as Record<string, Record<string, Contract>>;
+  const byTool = new Map(Object.values(contracts).flatMap((u) => Object.entries(u)));
+  const rules = Object.values(policy.roles).flatMap((tools) =>
+    Object.entries(tools).filter(([, rule]) => rule.effect !== "deny"),
+  );
+
+  it("covers every non-deny rule", () => {
+    expect(rules.length).toBeGreaterThan(8);
+  });
+
+  it.each(rules)("%s uses the contract argument names, required flags and enums", (tool, rule) => {
+    const contract = byTool.get(tool);
+    expect(contract).toBeDefined();
+    expect(Object.keys(rule.args).sort()).toEqual(Object.keys(contract?.properties ?? {}).sort());
+    for (const [name, constraint] of Object.entries(rule.args)) {
+      expect(constraint.required, `${tool}.${name} required`).toBe(
+        contract?.required?.includes(name) ?? false,
+      );
+      const allowed = contract?.properties[name]?.enum;
+      if (constraint.type === "string" && constraint.enum && allowed) {
+        expect(constraint.enum.filter((v) => !allowed.includes(v))).toEqual([]);
+      }
     }
   });
 });

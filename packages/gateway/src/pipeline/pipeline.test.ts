@@ -1,0 +1,397 @@
+import { randomBytes, randomUUID } from "node:crypto";
+import { fileURLToPath } from "node:url";
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { z } from "zod";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { count, eq } from "drizzle-orm";
+import { AuditBodySchema, createLogger, schema, seedFakes, type CallOutcome } from "@mcpgw/shared";
+import { AUDIT_LOCK_ID, verifyChain } from "../audit/chain.js";
+import { dbAvailable, createTestDb, type TestDb } from "../audit/test-db.js";
+import { heuristicClassifier, UNTRUSTED_OPEN, type Classifier } from "../firewall/index.js";
+import { loadPolicy, type PolicyFile } from "../policy/index.js";
+import { createUpstreams } from "../upstreams/index.js";
+import { inMemoryUpstream, text } from "../upstreams/types.js";
+import { createGateway, type Gateway } from "./gateway.js";
+
+const TIMEOUT = 30_000;
+const POLICY_PATH = fileURLToPath(new URL("../../policies/v1.json", import.meta.url));
+const RAW_EMAIL = "avery.example@example.com";
+
+describe.skipIf(!dbAvailable)("call pipeline on Postgres", () => {
+  let t: TestDb;
+  let gw: Gateway;
+  let keyId: string;
+  const logLines: string[] = [];
+  const { policy, sha } = loadPolicy(POLICY_PATH);
+  const hmacKey = randomBytes(16).toString("hex");
+  const logger = createLogger({ write: (l) => logLines.push(l) });
+
+  const make = (p: PolicyFile = policy, classifier: Classifier = heuristicClassifier) =>
+    createGateway({
+      db: t.app.db,
+      policy: p,
+      policySha: sha,
+      upstreams: createUpstreams(t.app.db),
+      hmacKey,
+      classifier,
+      logger,
+    });
+
+  const call = (role: string, tool: string, args: Record<string, unknown>) =>
+    gw.handleCall({ agentKeyId: keyId, role, tool, args });
+
+  const tally = async (table: typeof schema.approvals | typeof schema.toolResults) => {
+    const [row] = await t.owner.db.select({ n: count() }).from(table);
+    return row?.n ?? 0;
+  };
+
+  const effects = async (kind: string) => {
+    const [row] = await t.owner.db
+      .select({ n: count() })
+      .from(schema.sideEffects)
+      .where(eq(schema.sideEffects.kind, kind));
+    return row?.n ?? 0;
+  };
+
+  const events = async (kind?: string) => {
+    const rows = await t.owner.db.select().from(schema.auditEvents).orderBy(schema.auditEvents.seq);
+    return rows
+      .filter((r) => !kind || r.kind === kind)
+      .map((r) => ({ ...r, json: AuditBodySchema.parse(JSON.parse(r.body)) }));
+  };
+
+  const forTrace = async (kind: string, traceId: string) =>
+    (await events(kind)).filter((e) => e.json.traceId === traceId);
+
+  beforeAll(async () => {
+    t = await createTestDb();
+    await seedFakes(t.owner.db);
+    const [row] = await t.owner.db
+      .insert(schema.agentKeys)
+      .values({ label: "t08", role: "support", tokenHash: randomBytes(8).toString("hex") })
+      .returning();
+    keyId = row?.id ?? "";
+    gw = await make();
+  }, TIMEOUT);
+
+  afterAll(async () => {
+    await gw.close();
+    await t.drop();
+  }, TIMEOUT);
+
+  it(
+    "returns wrapped output and call.completed with redaction counts",
+    async () => {
+      const out = await call("support", "tickets_get", { id: "T-100" });
+      expect(out.status).toBe("completed");
+      if (out.status !== "completed") return;
+      expect(out.content).toContain(UNTRUSTED_OPEN);
+      expect(out.content).toContain("[EMAIL_1]");
+      expect(out.content).not.toContain(RAW_EMAIL);
+      const done = await forTrace("call.completed", out.traceId);
+      expect(done).toHaveLength(1);
+      expect(done[0]?.json.redactions?.email).toBe(1);
+      const latency = done[0]?.json.latency;
+      expect(latency?.upstreamMs).toBeGreaterThan(0);
+      expect(latency?.totalMs).toBeGreaterThanOrEqual(latency?.upstreamMs ?? Infinity);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "denies support billing_refund with the rule id and no side effect",
+    async () => {
+      const before = await effects("refund");
+      const out = await call("support", "billing_refund", { customer_id: "1", amount: 5 });
+      expect(out).toMatchObject({ status: "denied", ruleId: "support.refund.deny" });
+      expect(await effects("refund")).toBe(before);
+      const decided = await forTrace("call.decided", out.traceId);
+      expect(decided).toHaveLength(1);
+      expect(decided[0]?.json.effect).toBe("deny");
+      expect(await forTrace("call.completed", out.traceId)).toHaveLength(0);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "holds a billing refund of 50 for approval",
+    async () => {
+      const before = await effects("refund");
+      const out = await call("billing", "billing_refund", { customer_id: "1", amount: 50 });
+      expect(out.status).toBe("pending_approval");
+      if (out.status !== "pending_approval") return;
+      const rows = await t.owner.db
+        .select()
+        .from(schema.approvals)
+        .where(eq(schema.approvals.id, out.approvalId));
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({
+        status: "pending",
+        tool: "billing_refund",
+        agentKeyId: keyId,
+      });
+      expect(await effects("refund")).toBe(before);
+      const requested = await forTrace("approval.requested", out.traceId);
+      expect(requested).toHaveLength(1);
+      expect(requested[0]?.json.approvalId).toBe(out.approvalId);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "quarantines the injected ticket",
+    async () => {
+      const out = await call("support", "tickets_get", { id: "T-102" });
+      expect(out.status).toBe("quarantined");
+      if (out.status !== "quarantined") return;
+      expect(JSON.stringify(out)).not.toMatch(/ignore all previous/i);
+      const [stored] = await t.owner.db
+        .select()
+        .from(schema.toolResults)
+        .where(eq(schema.toolResults.id, out.resultId));
+      expect(stored?.quarantined).toBe(true);
+      expect(stored?.signalIds.length).toBeGreaterThan(0);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "writes no raw value into any audit body and keeps counts",
+    async () => {
+      const planted = `planted-${randomUUID()}`;
+      await call("support", "tickets_get", { id: "T-100" });
+      await call("ops", "alerts_post", { channel: "ops", message: planted });
+      await call("billing", "billing_refund", { customer_id: planted.slice(0, 20), amount: 50 });
+      const all = await events();
+      expect(all.length).toBeGreaterThan(5);
+      const bodies = all.map((e) => e.body).join("\n");
+      expect(bodies).toContain(`"kind":"call.completed"`);
+      expect(bodies).toContain(`"email":1`);
+      expect(bodies).toContain(`"argsFp"`);
+      for (const raw of [RAW_EMAIL, planted, planted.slice(0, 20)]) {
+        expect(bodies).not.toContain(raw);
+      }
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "allows exactly perMinute calls under 10 concurrent requests",
+    async () => {
+      const limited: PolicyFile = structuredClone(policy);
+      const rule = limited.roles.ops?.alerts_post;
+      if (rule) rule.rateLimit = { perMinute: 3 };
+      await t.reset();
+      const strict = await make(limited);
+      try {
+        const outs = await Promise.all(
+          Array.from({ length: 10 }, (_, i) =>
+            strict.handleCall({
+              agentKeyId: keyId,
+              role: "ops",
+              tool: "alerts_post",
+              args: { channel: "ops", message: `m${i}` },
+            }),
+          ),
+        );
+        const denied = outs.filter((o) => o.status === "denied");
+        expect(outs.filter((o) => o.status === "completed")).toHaveLength(3);
+        expect(denied).toHaveLength(7);
+        for (const d of denied) expect(d).toMatchObject({ ruleId: "rate_limit" });
+      } finally {
+        await strict.close();
+      }
+    },
+    TIMEOUT,
+  );
+
+  describe("audit unavailable", () => {
+    const hold = async () => {
+      const client = await t.owner.pool.connect();
+      await client.query("select pg_advisory_lock($1)", [AUDIT_LOCK_ID]);
+      return async () => {
+        await client.query("select pg_advisory_unlock($1)", [AUDIT_LOCK_ID]);
+        client.release();
+      };
+    };
+
+    it(
+      "denies before any upstream call when the decision cannot be appended",
+      async () => {
+        const alerts = await effects("alert");
+        const approvalsBefore = await tally(schema.approvals);
+        const release = await hold();
+        let allow: CallOutcome;
+        let pending: CallOutcome;
+        try {
+          allow = await call("ops", "alerts_post", { channel: "ops", message: "x" });
+          pending = await call("billing", "billing_refund", { customer_id: "2", amount: 50 });
+        } finally {
+          await release();
+        }
+        expect(allow).toMatchObject({ status: "denied", ruleId: "audit.unavailable" });
+        expect(pending).toMatchObject({ status: "denied", ruleId: "audit.unavailable" });
+        expect(await effects("alert")).toBe(alerts);
+        expect(await tally(schema.approvals)).toBe(approvalsBefore);
+        const again = await call("ops", "alerts_post", { channel: "ops", message: "x" });
+        expect(again.status).toBe("completed");
+        const errLine = logLines.find((l) => l.includes("audit append failed"));
+        expect(errLine).toBeDefined();
+        expect(errLine).toContain('"code":"55P03"');
+        expect(errLine).not.toMatch(/lock timeout/i);
+      },
+      TIMEOUT,
+    );
+
+    it(
+      "withholds the output when call.completed cannot be appended",
+      async () => {
+        let release: (() => Promise<void>) | undefined;
+        const slow: Classifier = {
+          async classify(text) {
+            release = await hold();
+            return heuristicClassifier.classify(text);
+          },
+        };
+        const g = await make(policy, slow);
+        const before = await tally(schema.toolResults);
+        let out: CallOutcome;
+        try {
+          out = await g.handleCall({
+            agentKeyId: keyId,
+            role: "support",
+            tool: "tickets_get",
+            args: { id: "T-100" },
+          });
+        } finally {
+          await release?.();
+          await g.close();
+        }
+        expect(release).toBeDefined();
+        expect(out).toMatchObject({ status: "denied", ruleId: "audit.unavailable" });
+        expect(JSON.stringify(out)).not.toContain("Avery");
+        expect(await tally(schema.toolResults)).toBe(before);
+      },
+      TIMEOUT,
+    );
+  });
+
+  it(
+    "reports an upstream failure without output and audits it",
+    async () => {
+      const g = await createGateway({
+        db: t.app.db,
+        policy,
+        policySha: sha,
+        upstreams: [],
+        hmacKey,
+        logger,
+      });
+      try {
+        const out = await g.handleCall({
+          agentKeyId: keyId,
+          role: "support",
+          tool: "tickets_get",
+          args: { id: "T-100" },
+        });
+        expect(out).toMatchObject({ status: "denied", ruleId: "upstream.error" });
+        const done = await forTrace("call.completed", out.traceId);
+        expect(done).toHaveLength(1);
+        expect(done[0]?.json.ruleId).toBe("upstream.error");
+        expect(done[0]?.json.outputFp).toBeUndefined();
+      } finally {
+        await g.close();
+      }
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "holds no transaction open during the upstream call",
+    async () => {
+      let idle = -1;
+      const server = new McpServer({ name: "probe", version: "0.0.0" });
+      server.registerTool(
+        "tickets_get",
+        { description: "probe", inputSchema: { id: z.string() } },
+        async () => {
+          const r = await t.owner.pool.query(
+            "select count(*)::int as n from pg_stat_activity where datname = current_database() and pid <> pg_backend_pid() and state = 'idle in transaction'",
+          );
+          idle = r.rows[0].n;
+          return text("ok");
+        },
+      );
+      const g = await createGateway({
+        db: t.app.db,
+        policy,
+        policySha: sha,
+        upstreams: [inMemoryUpstream("probe", server)],
+        hmacKey,
+        logger,
+      });
+      let out: CallOutcome;
+      try {
+        out = await g.handleCall({
+          agentKeyId: keyId,
+          role: "support",
+          tool: "tickets_get",
+          args: { id: "T-101" },
+        });
+      } finally {
+        await g.close();
+      }
+      expect(out.status).toBe("completed");
+      expect(idle).toBe(0);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "completes crm_lookup_customer with the contract argument name",
+    async () => {
+      const out = await call("support", "crm_lookup_customer", { customer_id: "1" });
+      expect(out.status).toBe("completed");
+      if (out.status !== "completed") return;
+      expect(out.content).not.toContain(RAW_EMAIL);
+      expect(out.redactions.email).toBeGreaterThan(0);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "audits an error completion when output screening throws",
+    async () => {
+      const broken: Classifier = {
+        classify: () => Promise.reject(new Error("classifier down")),
+      };
+      const g = await make(policy, broken);
+      try {
+        const out = await g.handleCall({
+          agentKeyId: keyId,
+          role: "support",
+          tool: "tickets_get",
+          args: { id: "T-100" },
+        });
+        expect(out).toMatchObject({ status: "denied", ruleId: "pipeline.error" });
+        expect(JSON.stringify(out)).not.toContain("Avery");
+        const done = await forTrace("call.completed", out.traceId);
+        expect(done).toHaveLength(1);
+        expect(done[0]?.json.ruleId).toBe("pipeline.error");
+      } finally {
+        await g.close();
+      }
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "keeps the audit chain valid",
+    async () => {
+      const v = await verifyChain(t.app.db);
+      expect(v.ok).toBe(true);
+      if (v.ok) expect(v.rows).toBeGreaterThan(5);
+    },
+    TIMEOUT,
+  );
+});

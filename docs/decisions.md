@@ -131,6 +131,7 @@ Checks per row, in order: contiguous seq, `prev_hash` link, `hash = sha256(prev_
 ## ADR-118 Date and Error serialize explicitly (2026-12-01)
 
 `canonicalJson` writes a Date as its ISO string and an Error as `{name, message}`; the logger does the same. Both used to emit `{}`, which would hash two different audit bodies identically.
+
 ## ADR-105 Session cookie is a stateless HMAC token (2026-12-01)
 
 The cookie holds `{sub, email, role, exp}` signed with HMAC-SHA256 under `SESSION_SECRET` (min 32 chars), 12 h lifetime, HttpOnly, SameSite=Lax, Secure in production. Verification uses `timingSafeEqual` and a Zod parse. No server session table; logout deletes the cookie. Revocation before expiry needs a secret rotation.
@@ -150,6 +151,7 @@ Primitives and shell are copied from a sibling project and cut to panel, data-ta
 ## ADR-109 Login flow is a server action, covered by Playwright (2026-12-01)
 
 Login looks up the operator by email and checks the scrypt hash in a server action; failure returns a fixed message and sets no cookie. The flow needs Postgres, so it is tested in Playwright (`e2e/auth.spec.ts`) and not in unit tests. Screenshots are refreshed with `CAPTURE_SCREENSHOTS=1`.
+
 ## ADR-110 Policy schema lives in the gateway (2026-12-01)
 
 The policy file schema (per-tool `args` constraints, `rateLimit.perMinute`, `injection`) is defined in `packages/gateway/src/policy/schema.ts` and is strict. The coarser `PolicySchema` in shared is unused by the gateway and is left for T08 to remove.
@@ -161,11 +163,13 @@ A constraint failure returns `deny` with `<rule.id>.<arg>.<constraint>` (for exa
 ## ADR-112 Policy sha is over canonical JSON (2026-12-01)
 
 `sha = sha256(canonicalJson(parsed policy))`, so key order does not change it. `decide` is pure; file reads live only in `load.ts`.
+
 ## ADR-125 Firewall scoring and wrapper (2026-12-01)
 
 Eight weighted signals sum to a score capped at 1; quarantine at 0.6, so one strong signal (instruction override) or two medium ones quarantine and a lone weak one does not.
 The untrusted wrapper is adapted from pr-review-copilot with a per-call random nonce, so content cannot forge the closing line.
 The claude-cli classifier takes the max of its score and the heuristic score; timeout or malformed output returns the heuristic verdict with `classifier: "error"`.
+
 ## ADR-120 Redactor is pure and takes the key as an argument (2026-12-01)
 
 `redact(text, hmacKey)` reads no env. The pipeline passes `AUDIT_HMAC_KEY`; tests pass a runtime-built key. The fingerprint is HMAC-SHA256 of the redacted text, so it holds no raw value.
@@ -173,6 +177,7 @@ The claude-cli classifier takes the max of its score and the heuristic score; ti
 ## ADR-121 Detectors are regex plus validators, longest match wins (2026-12-01)
 
 Cards need a Luhn check and 13 to 19 digits, SSNs reject area 000, 666, 900-999, group 00 and serial 0000, phones reject letter or hyphen prefixes so order ids stay intact. Overlapping spans resolve by length, then position. Placeholders are `[TYPE_n]`, numbered per type in text order. The AWS pattern accepts lowercase after `AKIA` so `synthSecret("aws")` matches.
+
 ## ADR-130 Fake CRM seed lives in shared (2026-12-01)
 
 `seedFakes()` is in `packages/shared/src/db/fakes.ts` and is called by `seedDatabase`. Gateway depends on shared, so the seed cannot import gateway. The gateway fakes read the same rows.
@@ -180,6 +185,7 @@ Cards need a Luhn check and 13 to 19 digits, SSNs reject area 000, 666, 900-999,
 ## ADR-131 CRM lookup is parameterized and numeric-only (2026-12-01)
 
 `crm_lookup_customer` rejects non-digit ids as not found and queries with a bound parameter. Contracts are pinned in `upstreams/contracts.json`; a schema change must update that file in the same PR.
+
 ## ADR-105 Session cookie is a stateless HMAC token (2026-12-01)
 
 The cookie holds `{sub, email, role, exp}` signed with HMAC-SHA256 under `SESSION_SECRET` (min 32 chars), 12 h lifetime, HttpOnly, SameSite=Lax, Secure in production. Verification uses `timingSafeEqual` and a Zod parse. No server session table; logout deletes the cookie. Revocation before expiry needs a secret rotation.
@@ -199,3 +205,19 @@ Primitives and shell are copied from a sibling project and cut to panel, data-ta
 ## ADR-109 Login flow is a server action, covered by Playwright (2026-12-01)
 
 Login looks up the operator by email and checks the scrypt hash in a server action; failure returns a fixed message and sets no cookie. The flow needs Postgres, so it is tested in Playwright (`e2e/auth.spec.ts`) and not in unit tests. Screenshots are refreshed with `CAPTURE_SCREENSHOTS=1`.
+
+## ADR-135 Audit failure denies the call (2026-12-01)
+
+If `call.decided` cannot be appended, the call is denied with rule `audit.unavailable` and no upstream call runs. If `call.completed` cannot be appended after the upstream call, the output is withheld and the same rule is returned. The decision and the approvals insert share one transaction, so a failed append leaves no pending approval.
+
+## ADR-136 Short transactions around upstream I/O (2026-12-01)
+
+Transaction one: rate-limit check, approvals insert, `call.decided`. The upstream call runs with no transaction open. Transaction two: `tool_results` insert and `call.completed`. A test reads `pg_stat_activity` during the call and expects no idle-in-transaction session.
+
+## ADR-137 Rate limit counts non-denied decisions per role and tool (2026-12-01)
+
+The window is 60 seconds over `call.decided` rows with effect allow or needs_approval, keyed by role and tool, under `pg_advisory_xact_lock(namespace, hashtext(role:tool))` taken before the audit lock. Counting needs_approval lets the billing refund limit apply. Exceeding the limit records effect deny with rule `rate_limit`.
+
+## ADR-138 Pipeline logs only error name and code (2026-12-01)
+
+Failures log `{error: name, code}` where code is the first string `code` on the error or its cause chain (for example Postgres 55P03). Messages are never logged because they can echo SQL parameters or upstream text.

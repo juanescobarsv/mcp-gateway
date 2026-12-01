@@ -20,3 +20,4 @@ Carry to T04: canonicalJson and logger turn Date/Error into `{}`; fix before has
 | T06 | t06-injection-firewall | see PR | firewall signals, wrapper, claude-cli classifier |
 | T05 | t05-pii-redactor | see PR | redact/ detectors, longest-match, HMAC fingerprint |
 | T07 | t07-upstream-fakes | see PR | five in-memory MCP fakes, contracts.json, seedFakes, side effects in Postgres |
+| T08 | t08-call-pipeline | 11 | createGateway/handleCall, rate limit in decision txn, approvals insert, redact then firewall, audit-failure denies |

@@ -1,0 +1,233 @@
+import { createHmac, randomUUID } from "node:crypto";
+import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { sql } from "drizzle-orm";
+import { z } from "zod";
+import {
+  ToolCallRequestSchema,
+  canonicalJson,
+  schema,
+  type AuditBody,
+  type CallOutcome,
+  type Db,
+  type Logger,
+} from "@mcpgw/shared";
+import { append, type AuditTx } from "../audit/chain.js";
+import { createNonce, wrapUntrusted, type Classifier } from "../firewall/index.js";
+import { decide, type PolicyDecision, type PolicyFile } from "../policy/index.js";
+import { redact } from "../redact/index.js";
+
+export const CallContextSchema = ToolCallRequestSchema.extend({ agentKeyId: z.string().min(1) });
+export type CallContext = z.infer<typeof CallContextSchema>;
+
+export interface PipelineDeps {
+  db: Db;
+  policy: PolicyFile;
+  policySha: string;
+  hmacKey: string;
+  tools: ReadonlyMap<string, Client>;
+  classifier: Classifier;
+  logger: Logger;
+  approvalTtlMs: number;
+  upstreamTimeoutMs: number;
+}
+
+const RATE_LOCK_NAMESPACE = 7_243_002;
+const RATE_WINDOW = sql`interval '1 minute'`;
+
+const fingerprint = (key: string, value: unknown) =>
+  createHmac("sha256", key).update(canonicalJson(value)).digest("hex");
+
+const codeOf = (error: unknown): string | undefined => {
+  const { code, cause } = (error ?? {}) as { code?: unknown; cause?: unknown };
+  if (typeof code === "string") return code;
+  return cause ? codeOf(cause) : undefined;
+};
+
+const errorFields = (error: unknown) => ({
+  error: error instanceof Error ? error.name : "unknown",
+  code: codeOf(error),
+});
+
+type Decided = { decision: PolicyDecision; approvalId?: string };
+
+async function recordDecision(
+  deps: PipelineDeps,
+  base: AuditBody,
+  ctx: CallContext,
+  argsFp: string,
+  initial: PolicyDecision,
+): Promise<Decided> {
+  return deps.db.transaction(async (tx: AuditTx) => {
+    let decision = initial;
+    if (decision.effect !== "deny" && decision.rateLimitPerMinute) {
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(${RATE_LOCK_NAMESPACE}, hashtext(${`${ctx.role}:${ctx.tool}`}))`,
+      );
+      const res = await tx.execute<{ n: number }>(sql`
+        select count(*)::int as n from audit_events
+        where kind = 'call.decided' and tool = ${ctx.tool}
+          and payload->>'effect' in ('allow', 'needs_approval')
+          and payload->'actor'->>'role' = ${ctx.role}
+          and at > clock_timestamp() - ${RATE_WINDOW}`);
+      if ((res.rows[0]?.n ?? 0) >= decision.rateLimitPerMinute) {
+        decision = { effect: "deny", ruleId: "rate_limit", reason: "rate limit exceeded" };
+      }
+    }
+    const approvalId = decision.effect === "needs_approval" ? randomUUID() : undefined;
+    const decidedBody = {
+      ...base,
+      kind: "call.decided" as const,
+      effect: decision.effect,
+      ruleId: decision.ruleId,
+      argsFp,
+    };
+    if (approvalId) {
+      await tx.insert(schema.approvals).values({
+        id: approvalId,
+        agentKeyId: ctx.agentKeyId,
+        tool: ctx.tool,
+        args: ctx.args,
+        ruleId: decision.ruleId,
+        traceId: base.traceId ?? "",
+        expiresAt: new Date(Date.now() + deps.approvalTtlMs),
+      });
+    }
+    await append(tx, decidedBody);
+    if (approvalId) {
+      await append(tx, { ...decidedBody, kind: "approval.requested", approvalId });
+    }
+    return { decision, approvalId };
+  });
+}
+
+interface UpstreamResult {
+  text: string;
+  isError: boolean;
+}
+
+async function callUpstream(deps: PipelineDeps, ctx: CallContext): Promise<UpstreamResult> {
+  const client = deps.tools.get(ctx.tool);
+  if (!client) return { text: "", isError: true };
+  try {
+    const res = await client.callTool({ name: ctx.tool, arguments: ctx.args }, undefined, {
+      timeout: deps.upstreamTimeoutMs,
+    });
+    const parts = Array.isArray(res.content) ? res.content : [];
+    const text = parts
+      .filter((p): p is { type: "text"; text: string } => p?.type === "text")
+      .map((p) => p.text)
+      .join("\n");
+    return { text, isError: res.isError === true };
+  } catch (error) {
+    deps.logger.warn("upstream call failed", errorFields(error));
+    return { text: "", isError: true };
+  }
+}
+
+export async function handleCall(input: CallContext, deps: PipelineDeps): Promise<CallOutcome> {
+  const ctx = CallContextSchema.parse({ ...input, tool: input.tool.normalize("NFC") });
+  const started = performance.now();
+  const traceId = randomUUID();
+  const log = deps.logger.child(traceId);
+  const base: AuditBody = {
+    v: 1,
+    kind: "call.decided",
+    at: new Date().toISOString(),
+    traceId,
+    actor: { type: "agent", keyId: ctx.agentKeyId, role: ctx.role },
+    tool: ctx.tool,
+    policy: { version: deps.policy.version, sha: deps.policySha },
+  };
+  const argsFp = fingerprint(deps.hmacKey, ctx.args);
+  const unavailable: CallOutcome = {
+    status: "denied",
+    traceId,
+    ruleId: "audit.unavailable",
+    reason: "audit log unavailable",
+  };
+
+  let decided: Decided;
+  try {
+    decided = await recordDecision(
+      deps,
+      base,
+      ctx,
+      argsFp,
+      decide(deps.policy, ctx.role, ctx.tool, ctx.args),
+    );
+  } catch (error) {
+    log.error("audit append failed", errorFields(error));
+    return unavailable;
+  }
+  const { decision, approvalId } = decided;
+  if (decision.effect === "deny") {
+    return { status: "denied", traceId, ruleId: decision.ruleId, reason: decision.reason };
+  }
+  if (approvalId) return { status: "pending_approval", traceId, approvalId };
+
+  const upstreamStart = performance.now();
+  const upstream = await callUpstream(deps, ctx);
+  const upstreamMs = performance.now() - upstreamStart;
+  const latency = () => ({ totalMs: performance.now() - started, upstreamMs });
+  const completed = { ...base, kind: "call.completed" as const, effect: "allow" as const, argsFp };
+
+  const fail = async (ruleId: string, reason: string): Promise<CallOutcome> => {
+    try {
+      await deps.db.transaction((tx) => append(tx, { ...completed, ruleId, latency: latency() }));
+    } catch (error) {
+      log.error("audit append failed", errorFields(error));
+      return unavailable;
+    }
+    return { status: "denied", traceId, ruleId, reason };
+  };
+
+  if (upstream.isError) return fail("upstream.error", "upstream call failed");
+
+  let redacted: ReturnType<typeof redact>;
+  let injection: { score: number; verdict: "clean" | "quarantined"; signals: string[] };
+  try {
+    redacted = redact(upstream.text, deps.hmacKey);
+    const { score, verdict, signals } = await deps.classifier.classify(redacted.text);
+    injection = { score, verdict, signals };
+  } catch (error) {
+    log.error("output screening failed", errorFields(error));
+    return fail("pipeline.error", "output screening failed");
+  }
+  const quarantine = injection.verdict === "quarantined" && deps.policy.injection === "quarantine";
+  let resultId: string;
+  try {
+    resultId = await deps.db.transaction(async (tx) => {
+      const [row] = await tx
+        .insert(schema.toolResults)
+        .values({
+          traceId,
+          output: redacted.text,
+          quarantined: quarantine,
+          signalIds: injection.signals,
+        })
+        .returning({ id: schema.toolResults.id });
+      await append(tx, {
+        ...completed,
+        ruleId: decision.ruleId,
+        outputFp: redacted.fingerprint,
+        redactions: redacted.counts,
+        injection,
+        latency: latency(),
+      });
+      return row?.id ?? "";
+    });
+  } catch (error) {
+    log.error("audit append failed", errorFields(error));
+    return unavailable;
+  }
+  if (quarantine) {
+    log.warn("output quarantined", { resultId });
+    return { status: "quarantined", traceId, resultId, signals: injection.signals };
+  }
+  return {
+    status: "completed",
+    traceId,
+    content: wrapUntrusted(createNonce(), ctx.tool, redacted.text),
+    redactions: redacted.counts,
+  };
+}

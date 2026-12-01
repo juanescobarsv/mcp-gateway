@@ -3,25 +3,25 @@
   {
     "role": "support",
     "tool": "tickets_list",
-    "args": { "status": "open", "limit": 10 },
+    "args": { "status": "open" },
     "effect": "allow"
   },
   {
     "role": "support",
     "tool": "billing_refund",
-    "args": { "orderId": "o1", "amount": 5 },
+    "args": { "customer_id": "1", "amount": 5 },
     "effect": "deny"
   },
   {
     "role": "billing",
     "tool": "billing_refund",
-    "args": { "orderId": "o1", "amount": 50 },
+    "args": { "customer_id": "1", "amount": 50 },
     "effect": "needs_approval"
   },
   {
     "role": "billing",
     "tool": "billing_refund",
-    "args": { "orderId": "o1", "amount": 500.01 },
+    "args": { "customer_id": "1", "amount": 500.01 },
     "effect": "deny"
   },
   { "role": "billing", "tool": "tickets_list", "args": {}, "effect": "deny" },
@@ -34,19 +34,19 @@
   {
     "role": "ops",
     "tool": "github_create_issue",
-    "args": { "repo": "a/b", "title": "t" },
+    "args": { "title": "t", "body": "b" },
     "effect": "needs_approval"
   },
   {
     "role": "ops",
     "tool": "github_get_issue",
-    "args": { "repo": "a/b", "number": 0 },
+    "args": { "number": 0 },
     "effect": "deny"
   },
   {
     "role": "ops",
     "tool": "billing_refund",
-    "args": { "orderId": "o1", "amount": 5 },
+    "args": { "customer_id": "1", "amount": 5 },
     "effect": "deny"
   },
   { "role": "ghost", "tool": "tickets_get", "args": { "id": "T-1" }, "effect": "deny" }

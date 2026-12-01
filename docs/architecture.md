@@ -54,7 +54,7 @@ One gateway process, one Next.js admin, one Postgres (ADR-002). The gateway core
 
 1. Authenticate: bearer token, sha256 lookup in `agent_keys`, yields `agentKeyId` and `role`. Unknown or revoked key: HTTP 401, audited.
 2. Policy: `decide(policy, role, tool, args)` returns `{effect, ruleId, reason}`. Effects: `allow`, `deny`, `needs_approval`. Unknown role or tool: deny. Tool names are matched exactly after NFC normalization; any other form is a different, unknown tool.
-3. Rate limit: in one transaction, take `pg_advisory_xact_lock(role, tool)`, count `call.decided` events with effect allow in the window, append `call.decided` (ADR-011).
+3. Rate limit: in one transaction, take `pg_advisory_xact_lock(role, tool)`, count `call.decided` events with effect allow or needs_approval for the same role and tool in the window, append `call.decided` (ADR-011).
 4. Branch:
    - deny: return an MCP error result with the rule id. No upstream call.
    - needs_approval: insert an `approvals` row (status `pending`, args, args fingerprint), append `approval.requested`, return `{status: "pending_approval", approvalId}`. The agent polls the built-in `gateway_approval_status` tool (ADR-012).

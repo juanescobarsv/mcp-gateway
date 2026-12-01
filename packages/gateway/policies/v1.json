@@ -7,46 +7,82 @@
       "tickets_get": {
         "id": "support.tickets_get",
         "effect": "allow",
-        "args": { "id": { "type": "string", "required": true, "maxLength": 64 } }
+        "args": {
+          "id": {
+            "type": "string",
+            "required": true,
+            "maxLength": 64
+          }
+        }
       },
       "tickets_list": {
         "id": "support.tickets_list",
         "effect": "allow",
         "args": {
-          "status": { "type": "string", "enum": ["open", "pending", "closed"] },
-          "limit": { "type": "integer", "min": 1, "max": 50 }
+          "status": {
+            "type": "string",
+            "enum": ["open", "closed"]
+          }
         }
       },
       "crm_lookup_customer": {
         "id": "support.crm_lookup",
         "effect": "allow",
         "args": {
-          "customerId": { "type": "string", "required": true, "pattern": "^[A-Za-z0-9_-]{1,32}$" }
+          "customer_id": {
+            "type": "string",
+            "required": true,
+            "pattern": "^[A-Za-z0-9_-]{1,32}$"
+          }
         }
       },
-      "billing_refund": { "id": "support.refund.deny", "effect": "deny", "args": {} }
+      "billing_refund": {
+        "id": "support.refund.deny",
+        "effect": "deny",
+        "args": {}
+      }
     },
     "billing": {
       "tickets_get": {
         "id": "billing.tickets_get",
         "effect": "allow",
-        "args": { "id": { "type": "string", "required": true, "maxLength": 64 } }
+        "args": {
+          "id": {
+            "type": "string",
+            "required": true,
+            "maxLength": 64
+          }
+        }
       },
       "crm_lookup_customer": {
         "id": "billing.crm_lookup",
         "effect": "allow",
         "args": {
-          "customerId": { "type": "string", "required": true, "pattern": "^[A-Za-z0-9_-]{1,32}$" }
+          "customer_id": {
+            "type": "string",
+            "required": true,
+            "pattern": "^[A-Za-z0-9_-]{1,32}$"
+          }
         }
       },
       "billing_refund": {
         "id": "billing.refund",
         "effect": "needs_approval",
-        "rateLimit": { "perMinute": 5 },
+        "rateLimit": {
+          "perMinute": 5
+        },
         "args": {
-          "orderId": { "type": "string", "required": true, "pattern": "^[A-Za-z0-9_-]{1,32}$" },
-          "amount": { "type": "number", "required": true, "min": 0.01, "max": 500 },
-          "reason": { "type": "string", "maxLength": 200 }
+          "customer_id": {
+            "type": "string",
+            "required": true,
+            "pattern": "^[A-Za-z0-9_-]{1,32}$"
+          },
+          "amount": {
+            "type": "number",
+            "required": true,
+            "min": 0.01,
+            "max": 500
+          }
         }
       }
     },
@@ -55,46 +91,66 @@
         "id": "ops.tickets_list",
         "effect": "allow",
         "args": {
-          "status": { "type": "string", "enum": ["open", "pending", "closed"] },
-          "limit": { "type": "integer", "min": 1, "max": 50 }
+          "status": {
+            "type": "string",
+            "enum": ["open", "closed"]
+          }
         }
       },
       "alerts_post": {
         "id": "ops.alerts_post",
         "effect": "allow",
-        "rateLimit": { "perMinute": 20 },
+        "rateLimit": {
+          "perMinute": 20
+        },
         "args": {
-          "channel": { "type": "string", "required": true, "enum": ["ops", "billing"] },
-          "message": { "type": "string", "required": true, "maxLength": 500 }
+          "channel": {
+            "type": "string",
+            "required": true,
+            "enum": ["ops", "billing"]
+          },
+          "message": {
+            "type": "string",
+            "required": true,
+            "maxLength": 500
+          }
         }
       },
       "github_get_issue": {
         "id": "ops.github_get_issue",
         "effect": "allow",
         "args": {
-          "repo": {
-            "type": "string",
+          "number": {
+            "type": "integer",
             "required": true,
-            "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
-          },
-          "number": { "type": "integer", "required": true, "min": 1 }
+            "min": 1
+          }
         }
       },
       "github_create_issue": {
         "id": "ops.github_create_issue",
         "effect": "needs_approval",
-        "rateLimit": { "perMinute": 5 },
+        "rateLimit": {
+          "perMinute": 5
+        },
         "args": {
-          "repo": {
+          "title": {
             "type": "string",
             "required": true,
-            "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
+            "maxLength": 200
           },
-          "title": { "type": "string", "required": true, "maxLength": 200 },
-          "body": { "type": "string", "maxLength": 2000 }
+          "body": {
+            "type": "string",
+            "required": true,
+            "maxLength": 2000
+          }
         }
       },
-      "billing_refund": { "id": "ops.refund.deny", "effect": "deny", "args": {} }
+      "billing_refund": {
+        "id": "ops.refund.deny",
+        "effect": "deny",
+        "args": {}
+      }
     }
   }
 }

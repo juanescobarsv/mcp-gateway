@@ -1,0 +1,58 @@
+import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { createLogger, type CallOutcome, type Db, type Logger } from "@mcpgw/shared";
+import { heuristicClassifier, type Classifier } from "../firewall/index.js";
+import type { PolicyFile } from "../policy/index.js";
+import type { Upstream } from "../upstreams/index.js";
+import { handleCall, type CallContext } from "./pipeline.js";
+
+export interface GatewayConfig {
+  db: Db;
+  policy: PolicyFile;
+  policySha: string;
+  upstreams: Upstream[];
+  hmacKey: string;
+  classifier?: Classifier;
+  logger?: Logger;
+  approvalTtlMs?: number;
+  upstreamTimeoutMs?: number;
+}
+
+export interface Gateway {
+  handleCall(ctx: CallContext): Promise<CallOutcome>;
+  close(): Promise<void>;
+}
+
+export async function createGateway(config: GatewayConfig): Promise<Gateway> {
+  const clients: Client[] = [];
+  const tools = new Map<string, Client>();
+  try {
+    for (const upstream of config.upstreams) {
+      const client = await upstream.connect();
+      clients.push(client);
+      for (const tool of (await client.listTools()).tools) {
+        if (tools.has(tool.name)) throw new Error(`duplicate upstream tool ${tool.name}`);
+        tools.set(tool.name, client);
+      }
+    }
+  } catch (error) {
+    await Promise.all(clients.map((c) => c.close()));
+    throw error;
+  }
+  const deps = {
+    db: config.db,
+    policy: config.policy,
+    policySha: config.policySha,
+    hmacKey: config.hmacKey,
+    tools,
+    classifier: config.classifier ?? heuristicClassifier,
+    logger: config.logger ?? createLogger(),
+    approvalTtlMs: config.approvalTtlMs ?? 15 * 60_000,
+    upstreamTimeoutMs: config.upstreamTimeoutMs ?? 10_000,
+  };
+  return {
+    handleCall: (ctx) => handleCall(ctx, deps),
+    close: async () => {
+      await Promise.all(clients.map((c) => c.close()));
+    },
+  };
+}
