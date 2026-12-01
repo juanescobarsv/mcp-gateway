@@ -27,13 +27,15 @@ const TABLES = [
   "fake.side_effects",
 ];
 
+const SEEDED = TABLES.filter((t) => t !== "fake.side_effects");
+
 describe.skipIf(!url)("db:setup and db:seed", () => {
   const { db, pool } = createDb(env.DATABASE_URL);
   afterAll(() => pool.end());
 
   async function counts(): Promise<number[]> {
     return Promise.all(
-      TABLES.map(async (t) => {
+      SEEDED.map(async (t) => {
         const r = await db.execute<{ n: number }>(sql.raw(`select count(*)::int as n from ${t}`));
         return r.rows[0]?.n ?? -1;
       }),

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { createDb } from "./client.js";
 import { agentKeys, operators } from "./schema.js";
+import { seedFakes } from "./fakes.js";
 import { hashPassword } from "../secrets.js";
 import type { SeedEnv } from "../env.js";
 
@@ -32,6 +33,7 @@ export async function seedDatabase(env: SeedEnv): Promise<void> {
         .values({ label, role: label, tokenHash })
         .onConflictDoUpdate({ target: agentKeys.label, set: { tokenHash } });
     }
+    await seedFakes(db);
   } finally {
     await pool.end();
   }

@@ -1,0 +1,94 @@
+{
+  "tickets": {
+    "tickets_get": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": ["id"],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "tickets_list": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": ["open", "closed"]
+        }
+      },
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  "crm": {
+    "crm_lookup_customer": {
+      "type": "object",
+      "properties": {
+        "customer_id": {
+          "type": "string"
+        }
+      },
+      "required": ["customer_id"],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  "alerts": {
+    "alerts_post": {
+      "type": "object",
+      "properties": {
+        "channel": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": ["channel", "message"],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  "github": {
+    "github_get_issue": {
+      "type": "object",
+      "properties": {
+        "number": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": ["number"],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "github_create_issue": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "body": {
+          "type": "string"
+        }
+      },
+      "required": ["title", "body"],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  "billing": {
+    "billing_refund": {
+      "type": "object",
+      "properties": {
+        "customer_id": {
+          "type": "string"
+        },
+        "amount": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      },
+      "required": ["customer_id", "amount"],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  }
+}

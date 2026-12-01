@@ -115,3 +115,11 @@ Later tasks add their own schemas and example lines.
 
 Operator passwords and agent tokens are read from env and stored as scrypt or sha256 hashes. Re-seeding with a changed value rotates the hash and leaves row counts unchanged.
 Fixtures never hold secret-shaped literals; `synthSecret()` builds them at runtime.
+
+## ADR-130 Fake CRM seed lives in shared (2026-12-01)
+
+`seedFakes()` is in `packages/shared/src/db/fakes.ts` and is called by `seedDatabase`. Gateway depends on shared, so the seed cannot import gateway. The gateway fakes read the same rows.
+
+## ADR-131 CRM lookup is parameterized and numeric-only (2026-12-01)
+
+`crm_lookup_customer` rejects non-digit ids as not found and queries with a bound parameter. Contracts are pinned in `upstreams/contracts.json`; a schema change must update that file in the same PR.
