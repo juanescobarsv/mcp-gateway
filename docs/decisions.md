@@ -206,6 +206,21 @@ Primitives and shell are copied from a sibling project and cut to panel, data-ta
 
 Login looks up the operator by email and checks the scrypt hash in a server action; failure returns a fixed message and sets no cookie. The flow needs Postgres, so it is tested in Playwright (`e2e/auth.spec.ts`) and not in unit tests. Screenshots are refreshed with `CAPTURE_SCREENSHOTS=1`.
 
+## ADR-140 Web reads the audit chain through a gateway subpath export (2026-12-01)
+
+`apps/web` depends on `@mcpgw/gateway` via `workspace:*`. The gateway exposes `./audit` (append, verifyChain), so the "Verify chain" action reuses the one verifier instead of a second copy. The Postgres test helper stays out of the package exports; web tests reach it through the `@mcpgw/test-db` alias. Turbo already builds dependencies before web.
+
+## ADR-141 Feed rows are projected from the audit body, counts and hashes only (2026-12-01)
+
+`/api/calls` and `/audit` parse `body` with `AuditBodySchema` and return a fixed projection: fingerprints, redaction counts, verdict, latency, policy sha, hashes. Rows that fail the schema are dropped from the feed, and `verifyChain` still flags them.
+
+## ADR-142 Cursor polling returns events after seq, filters run in the browser (2026-12-01)
+
+`GET /api/calls?after=N` returns call events with `seq > N`, ascending, at most 100; a bad `after` is 400, no session is 401. Role and effect filters apply to the loaded rows (last 500) so a filter change never leaves a cursor gap.
+
+## ADR-143 Audit browser pages by seq with a detail panel in the URL (2026-12-01)
+
+`/audit?before=<seq>&event=<seq>` shows 25 events, newest first, using one extra row to know whether an older page exists. Detail is a server-rendered panel, so no client state is needed.
 ## ADR-135 Audit failure denies the call (2026-12-01)
 
 If `call.decided` cannot be appended, the call is denied with rule `audit.unavailable` and no upstream call runs. If `call.completed` cannot be appended after the upstream call, the output is withheld and the same rule is returned. The decision and the approvals insert share one transaction, so a failed append leaves no pending approval.

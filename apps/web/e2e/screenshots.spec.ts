@@ -21,5 +21,8 @@ for (const scheme of ["light", "dark"] as const) {
     await expect(page).toHaveURL(/\/calls$/);
     await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
     await page.screenshot({ path: `${dir}calls-${scheme}.png` });
+    await page.goto("/audit");
+    await expect(page.getByRole("button", { name: "Verify chain" })).toBeVisible();
+    await page.screenshot({ path: `${dir}audit-${scheme}.png` });
   });
 }

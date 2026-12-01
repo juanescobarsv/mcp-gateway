@@ -1,5 +1,7 @@
-import { describe, expect, it } from "vitest";
-import { config } from "./proxy";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { NextRequest } from "next/server";
+import { config, proxy } from "./proxy";
+import { SESSION_COOKIE, signSession } from "@/lib/session";
 
 const pattern = new RegExp(`^${config.matcher[0]}$`);
 const gated = (path: string) => pattern.test(path);
@@ -18,5 +20,37 @@ describe("proxy matcher", () => {
     expect(gated("/favicon.icoX")).toBe(true);
     expect(gated("/favicon-ico")).toBe(true);
     expect(gated("/_next/staticx")).toBe(true);
+  });
+});
+
+describe("proxy decisions", () => {
+  const secret = ["s", "e", "c"].join("").repeat(12);
+  beforeEach(() => {
+    vi.stubEnv("SESSION_SECRET", secret);
+    vi.stubEnv("DATABASE_URL", "postgres://localhost/unused");
+  });
+  afterEach(() => vi.unstubAllEnvs());
+  const req = (path: string, cookie?: string) =>
+    new NextRequest(`http://localhost${path}`, {
+      headers: cookie ? { cookie: `${SESSION_COOKIE}=${cookie}` } : {},
+    });
+
+  it("answers 401 JSON for /api/* without a session", async () => {
+    const res = proxy(req("/api/calls?after=1"));
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual({ error: "unauthorized" });
+  });
+
+  it("redirects page requests without a session to /login", () => {
+    const res = proxy(req("/calls"));
+    expect(res.status).toBe(307);
+    expect(res.headers.get("location")).toBe("http://localhost/login");
+  });
+
+  it("passes /api/* through with a valid session", () => {
+    const token = signSession({ sub: "o", email: "o@x.y", role: "viewer" }, secret);
+    const res = proxy(req("/api/calls", token));
+    expect(res.status).toBe(200);
+    expect(res.headers.get("x-middleware-next")).toBe("1");
   });
 });

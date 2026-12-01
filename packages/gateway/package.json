@@ -7,6 +7,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./audit": {
+      "types": "./dist/audit/chain.d.ts",
+      "default": "./dist/audit/chain.js"
     }
   },
   "bin": {

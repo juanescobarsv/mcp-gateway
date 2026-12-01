@@ -29,7 +29,7 @@ test("right password sets the cookie and lands on /calls with 5 nav links", asyn
   await expect(page).toHaveURL(/\/calls$/);
   expect((await context.cookies()).map((c) => c.name)).toContain(sessionCookie);
   await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link")).toHaveCount(5);
-  await expect(page.getByText("Sample data")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Calls", level: 1 })).toBeVisible();
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/login$/);
   await page.goto("/calls");

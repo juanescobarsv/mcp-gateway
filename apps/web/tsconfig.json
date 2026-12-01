@@ -19,7 +19,8 @@
       }
     ],
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      "@mcpgw/test-db": ["../../packages/gateway/src/audit/test-db.ts"]
     }
   },
   "include": [
