@@ -12,6 +12,7 @@ Architecture, plan (19 tasks), agent brief and ADRs committed.
 |------|--------|----|--------|
 | T01 | t01-foundation-a | see PR | schema, contracts, db setup and seed, logger, CI with postgres:18 |
 | T01 | t01-foundation-a | 3 | merged |
+| T03 | t03-policy-engine | see PR | pure decide, loadPolicy with stable sha, v1 policy and expect rows, 43 tests |
 
 Carry to T04: canonicalJson and logger turn Date/Error into `{}`; fix before hashing audit bodies.
 | T06 | t06-injection-firewall | see PR | firewall signals, wrapper, claude-cli classifier |

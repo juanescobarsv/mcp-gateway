@@ -116,6 +116,17 @@ Later tasks add their own schemas and example lines.
 Operator passwords and agent tokens are read from env and stored as scrypt or sha256 hashes. Re-seeding with a changed value rotates the hash and leaves row counts unchanged.
 Fixtures never hold secret-shaped literals; `synthSecret()` builds them at runtime.
 
+## ADR-110 Policy schema lives in the gateway (2026-12-01)
+
+The policy file schema (per-tool `args` constraints, `rateLimit.perMinute`, `injection`) is defined in `packages/gateway/src/policy/schema.ts` and is strict. The coarser `PolicySchema` in shared is unused by the gateway and is left for T08 to remove.
+
+## ADR-111 Deny rule ids name the failed constraint (2026-12-01)
+
+A constraint failure returns `deny` with `<rule.id>.<arg>.<constraint>` (for example `billing.refund.amount.max`). Unknown role and tool return `policy.unknown_role` and `policy.unknown_tool`. Extra keys return `<rule.id>.args.unexpected`.
+
+## ADR-112 Policy sha is over canonical JSON (2026-12-01)
+
+`sha = sha256(canonicalJson(parsed policy))`, so key order does not change it. `decide` is pure; file reads live only in `load.ts`.
 ## ADR-125 Firewall scoring and wrapper (2026-12-01)
 
 Eight weighted signals sum to a score capped at 1; quarantine at 0.6, so one strong signal (instruction override) or two medium ones quarantine and a lone weak one does not.
