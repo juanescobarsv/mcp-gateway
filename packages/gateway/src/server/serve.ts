@@ -7,7 +7,7 @@ import { appendAnchor, bootstrapPolicy } from "./boot.js";
 import { createHttpServer } from "./http.js";
 
 const APP_ROLE = "mcpgw_app";
-const DEFAULT_POLICY = fileURLToPath(new URL("../../policies/v1.json", import.meta.url));
+export const DEFAULT_POLICY = fileURLToPath(new URL("../../policies/v1.json", import.meta.url));
 
 export function appDatabaseUrl(ownerUrl: string, password: string): string {
   const url = new URL(ownerUrl);

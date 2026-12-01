@@ -10,6 +10,7 @@ Architecture, plan (19 tasks), agent brief and ADRs committed.
 
 | Task | Branch | PR | Status |
 |------|--------|----|--------|
+| T16 | t16-rbac-tamper-latency | see PR | RBAC suite over HTTP MCP as the app role, seeded 100-op tamper suite over 8 classes, `mcpgw bench` with CI step; DB-backed suites run in CI only (no local Postgres, the scratch install was blocked) |
 | T01 | t01-foundation-a | see PR | schema, contracts, db setup and seed, logger, CI with postgres:18 |
 | T01 | t01-foundation-a | 3 | merged |
 | T04 | t04-audit-chain | PR 8 (merged with main, review fixes) | guard migration, append with advisory lock and anchors, verifyChain, mcpgw verify, Date/Error serialization fix, TEMPORARY revoked from PUBLIC, lock_timeout in append, verify exit 3 on errors |

@@ -37,6 +37,13 @@ jobs:
       - run: pnpm lint
       - run: pnpm test
       - run: pnpm build
+      - name: Latency bench (informational, appends to the CI database)
+        continue-on-error: true
+        run: |
+          pnpm db:setup
+          node packages/gateway/dist/bin.js bench
+        env:
+          GATEWAY_HMAC_KEY: ci-bench-hmac-key-0001
   evals:
     runs-on: ubuntu-latest
     permissions:

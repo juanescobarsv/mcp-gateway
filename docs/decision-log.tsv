@@ -28,4 +28,9 @@ timestamp	phase	decision	why	evidence	result
 2026-12-01T21:00:00Z	T10	drop rules without dev matches; fail closed after id words; bound lookbehinds	review of PR 13	72f998f	ok
 2026-12-01T21:00:00Z	T10	PR 13 replaces PR 12 runner and dataset	PR 12 had no attack set	docs/decisions.md ADR-199	ok
 2026-12-01T21:00:00Z	T11	stateless per-request MCP Server; role from agent_keys; audit only revoked-key rejections	no session state; no chain growth by anonymous callers	docs/decisions.md ADR-150..154	ok
+2026-12-01T22:00:00Z	T16	RBAC suite is HTTP-level, blocked means non-200, no result or isError	acceptance needs blocked equals tried with a detectable allowed case	docs/decisions.md ADR-175; packages/gateway/src/server/rbac.test.ts	ok
+2026-12-01T22:00:00Z	T16	__proto__ key is dropped by SDK and Zod, pinned as a non-bypass	repro script showed the call proceeds with remaining args	docs/decisions.md ADR-176	ok
+2026-12-01T22:00:00Z	T16	seeded 100-op tamper suite, app role refused with 42501	reproducible, every class has an expected seq and a control	docs/decisions.md ADR-177; packages/gateway/src/audit/tamper.test.ts	ok
+2026-12-01T22:00:00Z	T16	bench is in-process gateway vs direct upstream, CI prints it without a gate	runner variance exceeds the added latency	docs/decisions.md ADR-178, ADR-179	ok
+2026-12-01T22:00:00Z	T16	local Postgres unavailable, scratch embedded-postgres install blocked by the permission classifier	did not work around; DB suites verified by CI	build-log T16 row	blocked
 2026-12-01T22:00:00Z	T14	replay classifies reply shape and compares to expect; claude-cli reports timing only	model text is not a verdict; replay must be deterministic	docs/decisions.md ADR-165..169	ok

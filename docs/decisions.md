@@ -327,6 +327,25 @@ Boot inserts the policy into `policy_versions` and appends `policy.loaded`. A di
 
 Upstream text longer than 65,536 characters (`maxOutputChars`) is dropped before redact and classify. The call ends `denied` with rule `upstream.output_too_large` and a `call.completed` audit row. Cutting first would split a PII value across the boundary and leak the fragment; failing closed bounds regex and classifier cost without that risk.
 
+## ADR-175 RBAC suite attacks the HTTP MCP endpoint as the app role (2026-12-01)
+
+The suite sends raw JSON-RPC to `POST /mcp` against a gateway on the `mcpgw_app` connection. An attempt counts as blocked when the response is not 200, has no result, or has `isError`; only a result without `isError` counts as allowed, and any 5xx fails the run. Control calls from each role must classify as allowed, so the blocked count can differ from the tried count. The run also asserts no side effect, approval row or `call.completed` event appears.
+
+## ADR-176 A __proto__ argument key is dropped before the policy (2026-12-01)
+
+Running the suite showed that the MCP SDK and Zod drop an own `__proto__` key from `arguments`, so the call proceeds with the remaining constrained arguments. It is not a bypass: the key never reaches the policy, the upstream or `Object.prototype`. A test pins this with a recorded side effect instead of listing it as a denied attempt.
+
+## ADR-177 Tamper suite is seeded and balanced across eight classes (2026-12-01)
+
+A seeded generator (seed 20261201) runs 100 operations on fresh chains of 8 to 30 events, spread over eight classes: body edit, edit with recomputed hash, middle delete, row swap, forged insert, tail truncation with an anchor, unhashed column edit, and a non-canonical or schema-invalid body with a valid hash. Each operation has an expected `seq`, and each chain is verified untouched first. As the app role, the seven rewriting classes fail with 42501; forged insert is the one class INSERT permits and verify finds it. Tail truncation without an anchor passes verify, and a test pins that limit.
+
+## ADR-178 Bench compares an in-process gateway with a direct upstream call (2026-12-01)
+
+`mcpgw bench` times `tickets_list` through `handleCall` and straight on the in-memory upstream, 500 calls per run, sequential and at concurrency 10, 5 runs. Added latency is the gateway percentile minus the direct percentile. The upstream versus gateway split comes from the `latency` fields of that run's `call.completed` events. A run aborts if any call is not `completed` or the event count differs from the call count. Bench appends two audit rows per call to `DATABASE_URL`, so run it on a scratch database.
+
+## ADR-179 CI prints the bench and does not gate on it (2026-12-01)
+
+The CI job runs `mcpgw bench` once after the build and prints the report. Hosted runners vary more between runs than the added latency, so a threshold would flake. Numbers are reported with run count and spread, never as a gate. The step re-runs `db:setup` first because the DB-backed tests reset the shared `mcpgw_app` password.
 ## ADR-165 Replay is the deterministic demo; outcomes come from the reply shape (2026-12-01)
 
 `mcpgw demo --provider replay --script flowN` runs `agent/scripts/flowN.json` steps through the MCP SDK client with the role's `AGENT_TOKEN_<ROLE>`. Each reply is classified as completed, denied, pending_approval or quarantined and compared with `expect`; any mismatch exits 1. Output lines carry the step, tool and outcome only, never arguments or tool output.
