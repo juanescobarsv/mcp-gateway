@@ -40,5 +40,6 @@ timestamp	phase	decision	why	evidence	result
 2026-12-01T22:00:00Z	T16	bench is in-process gateway vs direct upstream, CI prints it without a gate	runner variance exceeds the added latency	docs/decisions.md ADR-178, ADR-179	ok
 2026-12-01T22:00:00Z	T16	local Postgres unavailable, scratch embedded-postgres install blocked by the permission classifier	did not work around; DB suites verified by CI	build-log T16 row	blocked
 2026-12-01T22:00:00Z	T14	replay classifies reply shape and compares to expect; claude-cli reports timing only	model text is not a verdict; replay must be deterministic	docs/decisions.md ADR-165..169	ok
+2026-12-01T23:00:00Z	T18	specs run the replay agent against the real stack, serial, DB dropped and rebuilt in CI only	audit_events rejects TRUNCATE so a schema drop is the only reset	docs/decisions.md ADR-185..189	ok
 2026-12-01T23:00:00Z	harden	no budget guard; record ADR instead	no server path calls a model (selectClassifier has no caller), spend only via manual CLI flags	packages/gateway/src/firewall/classifier.ts, docs/decisions.md ADR-200	ok
 2026-12-01T23:00:00Z	harden	axe in Playwright, OG from tokens, public /opengraph-image	no serious or critical findings on 6 routes x 2 themes	docs/decisions.md ADR-201, ADR-202	ok

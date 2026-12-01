@@ -59,6 +59,42 @@ jobs:
         run: node packages/gateway/dist/bin.js eval --suite pii --split dev
       - name: Injection dev split against evals/baseline.json
         run: node packages/gateway/dist/bin.js eval --suite injection --split dev
+  e2e:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: mcp_gateway
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres@localhost:5432/mcp_gateway
+      E2E_RESET_DB: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: lts/*, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm --filter @mcpgw/web exec playwright install --with-deps chromium
+      - name: Generate per-run keys
+        run: |
+          echo "GATEWAY_HMAC_KEY=$(openssl rand -hex 24)" >> "$GITHUB_ENV"
+          for k in SESSION_SECRET APP_DB_PASSWORD SEED_APPROVER_PASSWORD SEED_VIEWER_PASSWORD AGENT_TOKEN_SUPPORT AGENT_TOKEN_BILLING AGENT_TOKEN_OPS; do
+            echo "$k=$(openssl rand -hex 24)" >> "$GITHUB_ENV"
+          done
+      - run: pnpm --filter @mcpgw/web test:e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-traces
+          path: apps/web/test-results
   compose-smoke:
     runs-on: ubuntu-latest
     timeout-minutes: 30

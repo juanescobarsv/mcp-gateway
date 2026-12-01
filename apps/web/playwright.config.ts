@@ -2,19 +2,31 @@ import { defineConfig, devices } from "@playwright/test";
 
 const port = 3106;
 const baseURL = `http://127.0.0.1:${port}`;
+const gatewayPort = Number(process.env.GATEWAY_PORT ?? 8787);
 
 export default defineConfig({
   testDir: "./e2e",
-  fullyParallel: true,
+  fullyParallel: false,
+  workers: 1,
   forbidOnly: !!process.env.CI,
-  retries: process.env.CI ? 1 : 0,
-  reporter: process.env.CI ? "github" : "list",
-  use: { baseURL, trace: "on-first-retry" },
+  retries: 0,
+  reporter: process.env.CI ? [["github"], ["list"]] : "list",
+  expect: { timeout: 10_000 },
+  use: { baseURL, trace: "retain-on-failure" },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
-  webServer: {
-    command: `pnpm start --port ${port} --hostname 127.0.0.1`,
-    url: baseURL,
-    reuseExistingServer: !process.env.CI,
-    timeout: 120_000,
-  },
+  webServer: [
+    {
+      command:
+        "pnpm exec tsx e2e/support/reset.mts && pnpm -w run db:setup && pnpm -w run db:seed && node ../../packages/gateway/dist/bin.js serve",
+      url: `http://127.0.0.1:${gatewayPort}/healthz`,
+      reuseExistingServer: !process.env.CI,
+      timeout: 120_000,
+    },
+    {
+      command: `pnpm start --port ${port} --hostname 127.0.0.1`,
+      url: baseURL,
+      reuseExistingServer: !process.env.CI,
+      timeout: 120_000,
+    },
+  ],
 });

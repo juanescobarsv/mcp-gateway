@@ -404,6 +404,25 @@ The model's text is not a verdict, so `expect` is not checked in claude-cli mode
 
 `ScriptSchema` rejects unknown `expect` values and `loadScript` rejects names outside `[a-z0-9_-]`. Flow 1 is allow then deny, flow 2 is an approved then a rejected refund, flow 3 is the quarantined ticket T-102. Ticket and customer ids match the T07 fixtures.
 
+## ADR-185 E2E drives the real stack, not mocks (2026-12-01)
+
+Playwright starts `mcpgw serve` and `next start` against Postgres. Each spec runs `mcpgw demo --provider replay` as a child process and asserts in the browser. No route is stubbed, so a policy or pipeline change that breaks a flow fails a spec.
+
+## ADR-186 The gateway webServer resets the database before it listens (2026-12-01)
+
+The command drops the `public`, `fake` and `drizzle` schemas, then runs `db:setup` and `db:seed`, then serves. `audit_events` rejects TRUNCATE even for the owner, so a drop is the only reset. The drop runs only when `E2E_RESET_DB=1`, which only the CI job sets.
+
+## ADR-187 Specs run serially in one worker (2026-12-01)
+
+The flows share one database and one audit chain, and flow 2 counts side effects. One worker removes cross-spec interference. Retries are off so a flaky wait fails the run and gets fixed.
+
+## ADR-188 Waits poll the observable state, never sleep (2026-12-01)
+
+Flow 2 reloads `/approvals` inside `expect().toPass()` until the pending row exists. Other assertions use web-first locators. No `waitForTimeout` anywhere.
+
+## ADR-189 Mutation proof lives in the PR history (2026-12-01)
+
+A commit that breaks the policy (support refund allowed, billing refund allowed, injection off) is pushed, CI shows the specs failing, and a revert commit restores green. The PR links both runs.
 ## ADR-200 No paid model call on the default path, so no budget guard (2026-12-01)
 
 The web app imports no model client. The gateway server builds with the heuristic classifier; `selectClassifier` (INJECTION_CLASSIFIER=claude-cli) has no caller outside its test. The only spend paths are the operator-typed commands `mcpgw eval --classifier claude-cli` and `mcpgw demo --provider claude-cli`, which run the local `claude` CLI and are absent from CI, compose and the web app. A counter or cap would guard a path that does not exist. Revisit if a server path ever calls a model.
