@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+
 import { Suspense } from "react";
 import { z } from "zod";
 import { AuditTable, auditHref } from "@/components/audit/audit-table";
@@ -61,6 +63,8 @@ async function AuditContent({
     </>
   );
 }
+
+export const metadata: Metadata = { title: "Audit" };
 
 export default function AuditPage({
   searchParams,

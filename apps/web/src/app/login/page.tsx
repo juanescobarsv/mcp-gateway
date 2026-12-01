@@ -1,6 +1,10 @@
+import type { Metadata } from "next";
+
 import { Panel } from "@/components/ui/panel";
 import { APP_NAME } from "@/lib/version";
 import { LoginForm } from "./login-form";
+
+export const metadata: Metadata = { title: "Sign in" };
 
 export default function LoginPage() {
   return (

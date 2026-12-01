@@ -12,6 +12,7 @@ describe("proxy matcher", () => {
     expect(gated("/_next/static/chunk.js")).toBe(false);
     expect(gated("/_next/image")).toBe(false);
     expect(gated("/favicon.ico")).toBe(false);
+    expect(gated("/opengraph-image")).toBe(false);
   });
 
   it("gates look-alike paths and app pages", () => {
@@ -20,6 +21,8 @@ describe("proxy matcher", () => {
     expect(gated("/favicon.icoX")).toBe(true);
     expect(gated("/favicon-ico")).toBe(true);
     expect(gated("/_next/staticx")).toBe(true);
+    expect(gated("/opengraph-image/x")).toBe(true);
+    expect(gated("/opengraph-imagex")).toBe(true);
   });
 });
 

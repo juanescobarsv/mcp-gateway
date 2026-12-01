@@ -403,3 +403,15 @@ The model's text is not a verdict, so `expect` is not checked in claude-cli mode
 ## ADR-169 Scripts are data, validated with Zod (2026-12-01)
 
 `ScriptSchema` rejects unknown `expect` values and `loadScript` rejects names outside `[a-z0-9_-]`. Flow 1 is allow then deny, flow 2 is an approved then a rejected refund, flow 3 is the quarantined ticket T-102. Ticket and customer ids match the T07 fixtures.
+
+## ADR-200 No paid model call on the default path, so no budget guard (2026-12-01)
+
+The web app imports no model client. The gateway server builds with the heuristic classifier; `selectClassifier` (INJECTION_CLASSIFIER=claude-cli) has no caller outside its test. The only spend paths are the operator-typed commands `mcpgw eval --classifier claude-cli` and `mcpgw demo --provider claude-cli`, which run the local `claude` CLI and are absent from CI, compose and the web app. A counter or cap would guard a path that does not exist. Revisit if a server path ever calls a model.
+
+## ADR-201 Axe runs in Playwright on every route in both themes (2026-12-01)
+
+`e2e/a11y.spec.ts` runs @axe-core/playwright (WCAG 2.0 to 2.2 A and AA plus best-practice tags) on /login and the five signed-in pages plus the 404, in light and dark, and fails on any serious or critical finding. The package is a web devDependency. The e2e job is not in CI yet; the spec runs under `pnpm test:e2e` against a production build.
+
+## ADR-202 The OG image is generated at build from the dark tokens (2026-12-01)
+
+`opengraph-image.tsx` uses `next/og` (bundled, no network) and prerenders to a static PNG. Colors come from `lib/og-tokens.ts`, and a test pins them to tokens.css. The route is public in the proxy matcher because link unfurlers carry no session; the image holds no data.

@@ -27,6 +27,18 @@ afterEach(() => {
 const tick = (ms = 2000) => act(() => vi.advanceTimersByTimeAsync(ms));
 
 describe("CallsFeed", () => {
+  it("announces the shown count through a polite live region as rows arrive", async () => {
+    const fetchAfter = vi
+      .fn()
+      .mockResolvedValueOnce([row(2)])
+      .mockResolvedValue([]);
+    render(<CallsFeed initial={[row(1)]} fetchAfter={fetchAfter} />);
+    const live = () => document.querySelector('[aria-live="polite"][aria-atomic="true"]');
+    expect(live()).toHaveTextContent("1 shown");
+    await tick();
+    expect(live()).toHaveTextContent("2 shown");
+  });
+
   it("renders the columns for an initial row with counts only", () => {
     render(<CallsFeed initial={[row(1)]} fetchAfter={vi.fn()} />);
     const table = screen.getByRole("table");

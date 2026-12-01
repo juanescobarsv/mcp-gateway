@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+
 import { Suspense } from "react";
 import { CallsFeed } from "@/components/calls/calls-feed";
 import { PageBody, PageHeader } from "@/components/ui/page-header";
@@ -19,6 +21,8 @@ async function CallsContent() {
   }
   return <CallsFeed initial={initial} />;
 }
+
+export const metadata: Metadata = { title: "Calls" };
 
 export default function CallsPage() {
   return (

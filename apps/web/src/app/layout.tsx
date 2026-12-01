@@ -14,8 +14,13 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "MCP Gateway",
+  title: { default: "MCP Gateway", template: "%s · MCP Gateway" },
   description: "Governance layer between AI agents and company tools",
+  openGraph: {
+    title: "MCP Gateway",
+    description: "Governance layer between AI agents and company tools",
+    type: "website",
+  },
   robots: { index: false, follow: false },
 };
 

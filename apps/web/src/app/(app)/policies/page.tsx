@@ -1,7 +1,11 @@
+import type { Metadata } from "next";
+
 import { Suspense } from "react";
 import { PoliciesLoader } from "@/components/policies/loaders";
 import { PageBody, PageHeader } from "@/components/ui/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
+
+export const metadata: Metadata = { title: "Policies" };
 
 export default function PoliciesPage() {
   return (

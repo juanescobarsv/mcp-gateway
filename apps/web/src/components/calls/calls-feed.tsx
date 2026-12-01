@@ -112,7 +112,11 @@ export function CallsFeed({
   return (
     <Panel
       title="Tool calls"
-      meta={<span className="font-mono tabular-nums">{visible.length} shown</span>}
+      meta={
+        <span aria-live="polite" aria-atomic="true" className="font-mono tabular-nums">
+          {visible.length} shown
+        </span>
+      }
       actions={
         <>
           <label className="flex items-center gap-1">

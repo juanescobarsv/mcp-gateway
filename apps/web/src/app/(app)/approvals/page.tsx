@@ -1,7 +1,11 @@
+import type { Metadata } from "next";
+
 import { Suspense } from "react";
 import { ApprovalsLoader } from "@/components/approvals/loaders";
 import { PageBody, PageHeader } from "@/components/ui/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
+
+export const metadata: Metadata = { title: "Approvals" };
 
 export default function ApprovalsPage() {
   return (
