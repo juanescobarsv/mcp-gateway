@@ -116,6 +116,11 @@ Later tasks add their own schemas and example lines.
 Operator passwords and agent tokens are read from env and stored as scrypt or sha256 hashes. Re-seeding with a changed value rotates the hash and leaves row counts unchanged.
 Fixtures never hold secret-shaped literals; `synthSecret()` builds them at runtime.
 
+## ADR-125 Firewall scoring and wrapper (2026-12-01)
+
+Eight weighted signals sum to a score capped at 1; quarantine at 0.6, so one strong signal (instruction override) or two medium ones quarantine and a lone weak one does not.
+The untrusted wrapper is adapted from pr-review-copilot with a per-call random nonce, so content cannot forge the closing line.
+The claude-cli classifier takes the max of its score and the heuristic score; timeout or malformed output returns the heuristic verdict with `classifier: "error"`.
 ## ADR-120 Redactor is pure and takes the key as an argument (2026-12-01)
 
 `redact(text, hmacKey)` reads no env. The pipeline passes `AUDIT_HMAC_KEY`; tests pass a runtime-built key. The fingerprint is HMAC-SHA256 of the redacted text, so it holds no raw value.
