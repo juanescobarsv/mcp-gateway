@@ -10,3 +10,4 @@ Architecture, plan (19 tasks), agent brief and ADRs committed.
 
 | Task | Branch | PR | Status |
 |------|--------|----|--------|
+| T01 | t01-foundation-a | see PR | schema, contracts, db setup and seed, logger, CI with postgres:18 |

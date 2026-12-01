@@ -100,3 +100,18 @@ Verbatim copies from reuse-map sources, generated migrations, fixtures and eval 
 
 Vercel hosts `apps/web` only, with Deployment Protection on. Its Neon data comes from the replay agent run through the in-process gateway and is labelled sample data. The gateway service runs in Docker Compose.
 The deploy step waits for owner go-ahead (operating protocol). Assumed: Docker and the claude CLI exist locally; if either is missing the dependent task records a block.
+
+## ADR-100 App role grants (2026-12-01)
+
+`db:setup` creates `mcpgw_app`, sets its password from `APP_DB_PASSWORD` and grants DML on every table except `audit_events`. T04 adds the audit grants and the append-only trigger in a hand-written migration.
+Migrations run as the connecting owner role; the setup script is idempotent.
+
+## ADR-101 Env is split by use (2026-12-01)
+
+`env.ts` exports one Zod schema per consumer (`DbEnvSchema`, `SeedEnvSchema`, `LogEnvSchema`) instead of one global schema, so the web build and unit tests do not need seed secrets. A test checks that `.env.example` lists every key.
+Later tasks add their own schemas and example lines.
+
+## ADR-102 Seed secrets come from env (2026-12-01)
+
+Operator passwords and agent tokens are read from env and stored as scrypt or sha256 hashes. Re-seeding with a changed value rotates the hash and leaves row counts unchanged.
+Fixtures never hold secret-shaped literals; `synthSecret()` builds them at runtime.

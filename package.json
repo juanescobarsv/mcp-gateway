@@ -37,7 +37,9 @@
     "test": "turbo run test",
     "test:e2e": "turbo run test:e2e",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "db:setup": "pnpm --filter @mcpgw/shared db:setup",
+    "db:seed": "pnpm --filter @mcpgw/shared db:seed"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",

@@ -1,0 +1,101 @@
+import { z } from "zod";
+
+export const DecisionSchema = z.enum(["allow", "deny", "needs_approval"]);
+export type Decision = z.infer<typeof DecisionSchema>;
+
+const Count = z.number().int().min(0);
+
+export const RedactionCountsSchema = z.object({
+  email: Count,
+  phone: Count,
+  ssn: Count,
+  card: Count,
+  apiKey: Count,
+});
+export type RedactionCounts = z.infer<typeof RedactionCountsSchema>;
+
+export const InjectionVerdictSchema = z.object({
+  score: z.number().min(0).max(1),
+  verdict: z.enum(["clean", "quarantined"]),
+  signals: z.array(z.string()),
+});
+export type InjectionVerdict = z.infer<typeof InjectionVerdictSchema>;
+
+export const ToolRuleSchema = z.object({
+  id: z.string().min(1),
+  effect: DecisionSchema,
+  rateLimit: z
+    .object({ max: z.number().int().positive(), windowSeconds: z.number().int().positive() })
+    .optional(),
+});
+export type ToolRule = z.infer<typeof ToolRuleSchema>;
+
+export const PolicySchema = z.object({
+  version: z.number().int().positive(),
+  default: z.literal("deny"),
+  roles: z.record(z.string().min(1), z.record(z.string().min(1), ToolRuleSchema)),
+});
+export type Policy = z.infer<typeof PolicySchema>;
+
+export const ToolCallRequestSchema = z.object({
+  role: z.string().min(1),
+  tool: z.string().min(1),
+  args: z.record(z.string(), z.unknown()),
+});
+export type ToolCallRequest = z.infer<typeof ToolCallRequestSchema>;
+
+export const CallOutcomeSchema = z.discriminatedUnion("status", [
+  z.object({
+    status: z.literal("completed"),
+    traceId: z.string(),
+    content: z.string(),
+    redactions: RedactionCountsSchema,
+  }),
+  z.object({
+    status: z.literal("denied"),
+    traceId: z.string(),
+    ruleId: z.string(),
+    reason: z.string(),
+  }),
+  z.object({ status: z.literal("pending_approval"), traceId: z.string(), approvalId: z.string() }),
+  z.object({
+    status: z.literal("quarantined"),
+    traceId: z.string(),
+    resultId: z.string(),
+    signals: z.array(z.string()),
+  }),
+]);
+export type CallOutcome = z.infer<typeof CallOutcomeSchema>;
+
+export const AUDIT_KINDS = [
+  "policy.loaded",
+  "call.decided",
+  "call.completed",
+  "approval.requested",
+  "approval.decided",
+  "approval.executed",
+  "auth.rejected",
+  "anchor",
+] as const;
+
+export const AuditBodySchema = z.object({
+  v: z.literal(1),
+  kind: z.enum(AUDIT_KINDS),
+  at: z.iso.datetime(),
+  traceId: z.string().optional(),
+  actor: z.discriminatedUnion("type", [
+    z.object({ type: z.literal("agent"), keyId: z.string(), role: z.string() }),
+    z.object({ type: z.literal("operator"), operatorId: z.string() }),
+  ]),
+  tool: z.string().optional(),
+  effect: DecisionSchema.optional(),
+  ruleId: z.string().optional(),
+  argsFp: z.string().optional(),
+  outputFp: z.string().optional(),
+  redactions: RedactionCountsSchema.optional(),
+  injection: InjectionVerdictSchema.optional(),
+  latency: z.object({ totalMs: z.number().min(0), upstreamMs: z.number().min(0) }).optional(),
+  policy: z.object({ version: z.number().int().positive(), sha: z.string() }).optional(),
+  approvalId: z.string().optional(),
+});
+export type AuditBody = z.infer<typeof AuditBodySchema>;
