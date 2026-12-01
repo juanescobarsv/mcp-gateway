@@ -14,6 +14,8 @@ import {
   hashPassword,
   readEnv,
   DbEnvSchema,
+  SeedEnvSchema,
+  ServeEnvSchema,
   synthSecret,
   verifyPassword,
 } from "./index.js";
@@ -161,6 +163,42 @@ describe("env", () => {
     expect(WebEnvSchema.safeParse({ DATABASE_URL: "x", SESSION_SECRET: secret }).success).toBe(
       false,
     );
+  });
+  const serveBase = {
+    DATABASE_URL: "x",
+    APP_DB_PASSWORD: "y",
+    GATEWAY_HMAC_KEY: "h".repeat(16),
+  };
+  it("treats an empty POLICY_PATH as unset and defaults the host to loopback", () => {
+    const parsed = ServeEnvSchema.parse({ ...serveBase, POLICY_PATH: "" });
+    expect(parsed.POLICY_PATH).toBeUndefined();
+    expect(parsed.GATEWAY_HOST).toBe("127.0.0.1");
+    expect(ServeEnvSchema.parse({ ...serveBase, POLICY_PATH: "p.json" }).POLICY_PATH).toBe(
+      "p.json",
+    );
+  });
+  it("rejects a short or placeholder GATEWAY_HMAC_KEY", () => {
+    const parse = (key: string) =>
+      ServeEnvSchema.safeParse({ ...serveBase, GATEWAY_HMAC_KEY: key }).success;
+    expect(parse("h".repeat(15))).toBe(false);
+    expect(parse(`change-me-${"h".repeat(20)}`)).toBe(false);
+    expect(parse("h".repeat(16))).toBe(true);
+  });
+  it("rejects short and placeholder agent tokens in the seed env", () => {
+    const seed = {
+      ...serveBase,
+      SEED_APPROVER_PASSWORD: "p",
+      SEED_VIEWER_PASSWORD: "p",
+      AGENT_TOKEN_SUPPORT: "a".repeat(16),
+      AGENT_TOKEN_BILLING: "b".repeat(16),
+      AGENT_TOKEN_OPS: "c".repeat(16),
+    };
+    expect(SeedEnvSchema.safeParse(seed).success).toBe(true);
+    expect(SeedEnvSchema.safeParse({ ...seed, AGENT_TOKEN_OPS: "short" }).success).toBe(false);
+    expect(
+      SeedEnvSchema.safeParse({ ...seed, AGENT_TOKEN_BILLING: `change-me-${"b".repeat(20)}` })
+        .success,
+    ).toBe(false);
   });
   it("rejects a missing required variable", () => {
     expect(() => readEnv(DbEnvSchema, { DATABASE_URL: "x" })).toThrow();

@@ -1,0 +1,118 @@
+import { Server } from "@modelcontextprotocol/sdk/server/index.js";
+import {
+  CallToolRequestSchema,
+  ListToolsRequestSchema,
+  type CallToolResult,
+  type Tool,
+} from "@modelcontextprotocol/sdk/types.js";
+import { and, eq } from "drizzle-orm";
+import { z } from "zod";
+import { schema, type CallOutcome, type Db } from "@mcpgw/shared";
+import type { Gateway } from "../pipeline/gateway.js";
+import { CallContextSchema } from "../pipeline/pipeline.js";
+import type { PolicyFile } from "../policy/index.js";
+import type { AgentIdentity } from "./auth.js";
+
+export const APPROVAL_TOOL = "gateway_approval_status";
+
+const APPROVAL_TOOL_DEF: Tool = {
+  name: APPROVAL_TOOL,
+  description: "Check the status of an approval requested by this agent key",
+  inputSchema: {
+    type: "object",
+    properties: { approval_id: { type: "string" } },
+    required: ["approval_id"],
+  },
+};
+
+const TOOL_NAME = /^[a-z][a-z0-9_]{0,63}$/;
+const TRACEPARENT = /^00-([0-9a-f]{32})-[0-9a-f]{16}-[0-9a-f]{2}$/;
+
+export interface McpDeps {
+  gateway: Gateway;
+  db: Db;
+  policy: PolicyFile;
+}
+
+const reply = (body: unknown, isError = false): CallToolResult => ({
+  content: [{ type: "text", text: typeof body === "string" ? body : JSON.stringify(body) }],
+  isError,
+});
+
+function render(outcome: CallOutcome): CallToolResult {
+  switch (outcome.status) {
+    case "completed":
+      return reply(outcome.content);
+    case "denied":
+      return reply(`denied (${outcome.ruleId}): ${outcome.reason}`, true);
+    case "pending_approval":
+      return reply({
+        status: "pending_approval",
+        approval_id: outcome.approvalId,
+        trace_id: outcome.traceId,
+      });
+    case "quarantined":
+      return reply(
+        { status: "quarantined", result_id: outcome.resultId, signals: outcome.signals },
+        true,
+      );
+  }
+}
+
+async function approvalStatus(
+  deps: McpDeps,
+  identity: AgentIdentity,
+  args: unknown,
+): Promise<CallToolResult> {
+  const id = z.object({ approval_id: z.uuid() }).safeParse(args);
+  if (!id.success) return reply("approval not found", true);
+  const [row] = await deps.db
+    .select()
+    .from(schema.approvals)
+    .where(
+      and(
+        eq(schema.approvals.id, id.data.approval_id),
+        eq(schema.approvals.agentKeyId, identity.keyId),
+      ),
+    );
+  if (!row) return reply("approval not found", true);
+  const lapsed = row.status === "pending" && row.expiresAt.getTime() < Date.now();
+  return reply({
+    status: lapsed ? "expired" : row.status,
+    expires_at: row.expiresAt.toISOString(),
+  });
+}
+
+export function buildMcpServer(deps: McpDeps, identity: AgentIdentity): Server {
+  const rules = deps.policy.roles[identity.role] ?? {};
+  const callable = new Set(
+    Object.entries(rules)
+      .filter(([, rule]) => rule.effect !== "deny")
+      .map(([name]) => name),
+  );
+  const server = new Server(
+    { name: "mcp-gateway", version: "0.0.0" },
+    { capabilities: { tools: {} } },
+  );
+
+  server.setRequestHandler(ListToolsRequestSchema, () => ({
+    tools: [...deps.gateway.catalog.filter((tool) => callable.has(tool.name)), APPROVAL_TOOL_DEF],
+  }));
+
+  server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
+    if (params.name === APPROVAL_TOOL) return approvalStatus(deps, identity, params.arguments);
+    if (!TOOL_NAME.test(params.name)) return reply("error: unknown tool", true);
+    const traceId = z.string().safeParse(params._meta?.traceparent).data;
+    const parsed = CallContextSchema.safeParse({
+      agentKeyId: identity.keyId,
+      role: identity.role,
+      tool: params.name,
+      args: params.arguments ?? {},
+      traceId: traceId ? TRACEPARENT.exec(traceId)?.[1] : undefined,
+    });
+    if (!parsed.success) return reply("error: invalid tool call request", true);
+    return render(await deps.gateway.handleCall(parsed.data));
+  });
+
+  return server;
+}

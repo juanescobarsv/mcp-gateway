@@ -17,6 +17,7 @@ import {
   spawnRun,
   type Run,
 } from "./firewall/index.js";
+import { serve } from "./server/serve.js";
 
 const AnchorArg = z
   .string()
@@ -108,6 +109,14 @@ export async function main(
       return 3;
     }
   }
+  if (command === "serve") {
+    try {
+      return await serve(env);
+    } catch (error) {
+      write(`error: ${error instanceof Error ? error.message : "unknown"}`);
+      return 3;
+    }
+  }
   if (command === "eval") {
     try {
       return await evalCommand(rest, write);
@@ -117,7 +126,7 @@ export async function main(
     }
   }
   console.error(
-    "usage: mcpgw verify [--anchor <seq>:<hash>] | eval --suite pii|injection --split dev|heldout [--classifier claude-cli]",
+    "usage: mcpgw verify [--anchor <seq>:<hash>] | mcpgw serve | mcpgw eval --suite pii|injection --split dev|heldout [--classifier claude-cli]",
   );
   return 2;
 }

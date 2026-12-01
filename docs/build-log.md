@@ -25,3 +25,4 @@ Carry to T04: canonicalJson and logger turn Date/Error into `{}`; fix before has
 | T09 | t09-calls-audit-ui | see PR | /calls polling feed with role and effect filters, /api/calls cursor route, /audit paged browser with event detail, Verify chain action; DB-backed tests run in CI only |
 | T08 | t08-call-pipeline | 11 | createGateway/handleCall, rate limit in decision txn, approvals insert, redact then firewall, audit-failure denies |
 | T13 | t13-redaction-view | see PR | /redactions list and detail, placeholder highlighting, quarantined output withheld, counts and fingerprint from the audit event, screenshots |
+| T11 | t11-mcp-server | see PR | POST /mcp stateless server, agent auth from agent_keys, gateway_approval_status, /healthz, mcpgw serve with policy.loaded and SIGTERM anchor, oversize output withheld, traceparent |

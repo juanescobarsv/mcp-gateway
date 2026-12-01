@@ -1,0 +1,383 @@
+import { spawn } from "node:child_process";
+import { createHash, randomBytes } from "node:crypto";
+import type { AddressInfo } from "node:net";
+import { fileURLToPath } from "node:url";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { count, eq } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  AuditBodySchema,
+  createDb,
+  createLogger,
+  schema,
+  seedFakes,
+  synthSecret,
+} from "@mcpgw/shared";
+import { dbAvailable, createTestDb, type TestDb } from "../audit/test-db.js";
+import { createGateway, type Gateway } from "../pipeline/gateway.js";
+import { loadPolicy } from "../policy/index.js";
+import { createUpstreams } from "../upstreams/index.js";
+import { bootstrapPolicy } from "./boot.js";
+import { createHttpServer } from "./http.js";
+import { appDatabaseUrl } from "./serve.js";
+
+const TIMEOUT = 30_000;
+const POLICY_PATH = fileURLToPath(new URL("../../policies/v1.json", import.meta.url));
+const GATEWAY_DIR = fileURLToPath(new URL("../..", import.meta.url));
+const token = () => `tok_${randomBytes(18).toString("hex")}`;
+const sha256 = (v: string) => createHash("sha256").update(v).digest("hex");
+
+describe("appDatabaseUrl", () => {
+  it("swaps credentials for the app role and keeps host and database", () => {
+    const pw = synthSecret("api");
+    const owner = "postgres://owner:pw@db.local:5439/mcp?sslmode=disable";
+    const url = new URL(appDatabaseUrl(owner, pw));
+    expect(url.username).toBe("mcpgw_app");
+    expect(url.password).toBe(pw);
+    expect(url.host).toBe("db.local:5439");
+    expect(url.pathname).toBe("/mcp");
+    expect(url.search).toBe("?sslmode=disable");
+  });
+});
+
+describe.skipIf(!dbAvailable)("MCP server on Postgres", () => {
+  let t: TestDb;
+  let gw: Gateway;
+  let base: string;
+  let close: () => Promise<void>;
+  const { policy, sha } = loadPolicy(POLICY_PATH);
+  const tokens = {
+    support: token(),
+    billing: token(),
+    revoked: token(),
+  };
+  const keyIds: Record<string, string> = {};
+
+  const connect = async (token: string) => {
+    const client = new Client({ name: "test", version: "0.0.0" });
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL(`${base}/mcp`), {
+        requestInit: { headers: { authorization: `Bearer ${token}` } },
+      }),
+    );
+    return client;
+  };
+
+  const post = (body: unknown, token?: string) =>
+    fetch(`${base}/mcp`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify(body),
+    });
+
+  const events = async (kind: string) => {
+    const rows = await t.owner.db
+      .select()
+      .from(schema.auditEvents)
+      .where(eq(schema.auditEvents.kind, kind))
+      .orderBy(schema.auditEvents.seq);
+    return rows.map((r) => AuditBodySchema.parse(JSON.parse(r.body)));
+  };
+
+  const textOf = (res: unknown) =>
+    ((res as { content: { text: string }[] }).content ?? []).map((c) => c.text).join("\n");
+
+  beforeAll(async () => {
+    t = await createTestDb();
+    await seedFakes(t.owner.db);
+    const rows = await t.owner.db
+      .insert(schema.agentKeys)
+      .values([
+        { label: "support", role: "support", tokenHash: sha256(tokens.support) },
+        { label: "billing", role: "billing", tokenHash: sha256(tokens.billing) },
+        {
+          label: "gone",
+          role: "support",
+          tokenHash: sha256(tokens.revoked),
+          revokedAt: new Date(),
+        },
+      ])
+      .returning();
+    for (const r of rows) keyIds[r.label] = r.id;
+    await bootstrapPolicy(t.app.db, policy, sha);
+    gw = await createGateway({
+      db: t.app.db,
+      policy,
+      policySha: sha,
+      upstreams: createUpstreams(t.app.db),
+      hmacKey: randomBytes(16).toString("hex"),
+      logger: createLogger({ write: () => undefined }),
+    });
+    const server = createHttpServer({ gateway: gw, db: t.app.db, policy });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    close = () => new Promise((resolve) => server.close(() => resolve()));
+  }, TIMEOUT);
+
+  afterAll(async () => {
+    await close();
+    await gw.close();
+    await t.drop();
+  }, TIMEOUT);
+
+  it(
+    "lists only the role's callable tools plus the approval status tool",
+    async () => {
+      const client = await connect(tokens.support);
+      const names = (await client.listTools()).tools.map((x) => x.name);
+      await client.close();
+      expect(names).toContain("tickets_get");
+      expect(names).toContain("gateway_approval_status");
+      expect(names).not.toContain("billing_refund");
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "returns 401 for a missing token and for a revoked token, auditing only the revoked one",
+    async () => {
+      const list = { jsonrpc: "2.0", id: 1, method: "tools/list" };
+      const before = (await events("auth.rejected")).length;
+      expect((await post(list)).status).toBe(401);
+      expect((await events("auth.rejected")).length).toBe(before);
+      expect((await post(list, tokens.revoked)).status).toBe(401);
+      expect((await post(list, token())).status).toBe(401);
+      const rejected = await events("auth.rejected");
+      expect(rejected.length).toBe(before + 1);
+      expect(
+        rejected.filter((e) => e.actor.type === "agent" && e.actor.keyId === keyIds.gone),
+      ).toHaveLength(1);
+      expect(JSON.stringify(rejected)).not.toContain(tokens.revoked);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "takes the role from the key, never from the request",
+    async () => {
+      const client = await connect(tokens.support);
+      const res = await client.callTool({
+        name: "billing_refund",
+        arguments: { customer_id: "1", amount: 5, role: "billing" },
+        _meta: { role: "billing" },
+      });
+      await client.close();
+      expect(res.isError).toBe(true);
+      expect(textOf(res)).toContain("support.refund.deny");
+      const decided = await events("call.decided");
+      const mine = decided.filter(
+        (e) =>
+          e.tool === "billing_refund" &&
+          e.actor.type === "agent" &&
+          e.actor.keyId === keyIds.support,
+      );
+      expect(mine).toHaveLength(1);
+      expect(mine[0]?.actor).toMatchObject({ role: "support" });
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "reports approval status only to the key that owns the approval",
+    async () => {
+      const owner = await connect(tokens.billing);
+      const pending = await owner.callTool({
+        name: "billing_refund",
+        arguments: { customer_id: "1", amount: 5 },
+      });
+      const { approval_id } = JSON.parse(textOf(pending)) as { approval_id: string };
+      expect(approval_id).toBeTruthy();
+      const mine = await owner.callTool({
+        name: "gateway_approval_status",
+        arguments: { approval_id },
+      });
+      expect(JSON.parse(textOf(mine))).toMatchObject({ status: "pending" });
+      const other = await connect(tokens.support);
+      const theirs = await other.callTool({
+        name: "gateway_approval_status",
+        arguments: { approval_id },
+      });
+      const bogus = await other.callTool({
+        name: "gateway_approval_status",
+        arguments: { approval_id: "not-a-uuid" },
+      });
+      await owner.close();
+      await other.close();
+      expect(theirs.isError).toBe(true);
+      expect(textOf(theirs)).toContain("not found");
+      expect(textOf(bogus)).toContain("not found");
+      expect(textOf(theirs)).not.toContain(approval_id);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "maps malformed arguments to a clean error without a stack",
+    async () => {
+      const call = (params: unknown) =>
+        post({ jsonrpc: "2.0", id: 7, method: "tools/call", params }, tokens.support);
+      const nonObject = await call({ name: "tickets_get", arguments: "oops" });
+      const emptyName = await call({ name: "", arguments: {} });
+      for (const res of [nonObject, emptyName]) {
+        expect(res.status).toBeLessThan(500);
+        const raw = await res.text();
+        expect(raw).not.toMatch(/ZodError|\sat\s.+\.(ts|js):\d+/);
+        expect(raw).toMatch(/error/i);
+      }
+      const [row] = await t.owner.db.select({ n: count() }).from(schema.approvals);
+      expect(row?.n).toBeGreaterThanOrEqual(1);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "rejects tool names outside the allowed shape before the pipeline",
+    async () => {
+      const before = (await events("call.decided")).length;
+      const client = await connect(tokens.support);
+      for (const name of ["Tickets_Get", "x".repeat(65), "tickets-get", "a b"]) {
+        const res = await client.callTool({ name, arguments: {} });
+        expect(res.isError).toBe(true);
+        expect(textOf(res)).toContain("unknown tool");
+      }
+      expect((await events("call.decided")).length).toBe(before);
+      await client.callTool({ name: "tickets_list", arguments: {} });
+      await client.close();
+      expect((await events("call.decided")).length).toBe(before + 1);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "answers 413 above 1 MiB and accepts a body under the cap",
+    async () => {
+      const big = await post({ pad: "x".repeat(1_100_000) }, tokens.support);
+      expect(big.status).toBe(413);
+      const small = await post({ jsonrpc: "2.0", id: 1, method: "tools/list" }, tokens.support);
+      expect(small.status).toBe(200);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "reports a lapsed pending approval as expired",
+    async () => {
+      const owner = await connect(tokens.billing);
+      const pending = await owner.callTool({
+        name: "billing_refund",
+        arguments: { customer_id: "2", amount: 5 },
+      });
+      const { approval_id } = JSON.parse(textOf(pending)) as { approval_id: string };
+      const ask = async () =>
+        JSON.parse(
+          textOf(
+            await owner.callTool({ name: "gateway_approval_status", arguments: { approval_id } }),
+          ),
+        ) as { status: string };
+      expect((await ask()).status).toBe("pending");
+      await t.owner.pool.query(
+        "update approvals set expires_at = now() - interval '1 minute' where id = $1",
+        [approval_id],
+      );
+      expect((await ask()).status).toBe("expired");
+      await owner.close();
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "uses the traceparent trace id from _meta",
+    async () => {
+      const traceId = randomBytes(16).toString("hex");
+      const client = await connect(tokens.support);
+      await client.callTool({
+        name: "tickets_list",
+        arguments: {},
+        _meta: { traceparent: `00-${traceId}-${randomBytes(8).toString("hex")}-01` },
+      });
+      await client.close();
+      const decided = await events("call.decided");
+      expect(decided.some((e) => e.traceId === traceId)).toBe(true);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "serves /healthz 200 with the database up and 503 with it down",
+    async () => {
+      expect((await fetch(`${base}/healthz`)).status).toBe(200);
+      const dead = createDb(t.ownerUrl);
+      await dead.pool.end();
+      const server = createHttpServer({ gateway: gw, db: dead.db, policy });
+      await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+      const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/healthz`;
+      try {
+        expect((await fetch(url)).status).toBe(503);
+      } finally {
+        await new Promise<void>((resolve) => server.close(() => resolve()));
+      }
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "records policy.loaded on boot and refuses a changed policy under the same version",
+    async () => {
+      const loaded = await events("policy.loaded");
+      expect(loaded).toHaveLength(1);
+      expect(loaded[0]?.policy).toEqual({ version: policy.version, sha });
+      const [row] = await t.owner.db.select().from(schema.policyVersions);
+      expect(row?.sha).toBe(sha);
+      await bootstrapPolicy(t.app.db, policy, sha);
+      expect(await events("policy.loaded")).toHaveLength(2);
+      await expect(bootstrapPolicy(t.app.db, policy, "0".repeat(64))).rejects.toThrow(/sha/);
+      expect(await events("policy.loaded")).toHaveLength(2);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "writes an anchor and exits 0 on SIGTERM when run as mcpgw serve",
+    async () => {
+      const appPassword = synthSecret("api");
+      await t.owner.pool.query(`ALTER ROLE mcpgw_app PASSWORD '${appPassword}'`);
+      const port = 20000 + Math.floor(Math.random() * 20000);
+      const child = spawn(process.execPath, ["--import", "tsx", "src/bin.ts", "serve"], {
+        cwd: GATEWAY_DIR,
+        env: {
+          ...process.env,
+          DATABASE_URL: t.ownerUrl,
+          APP_DB_PASSWORD: appPassword,
+          GATEWAY_PORT: String(port),
+          GATEWAY_HMAC_KEY: randomBytes(16).toString("hex"),
+          POLICY_PATH,
+        },
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      const exited = new Promise<number | null>((resolve) => child.on("exit", resolve));
+      try {
+        let up = false;
+        for (let i = 0; i < 100 && !up; i++) {
+          up = await fetch(`http://127.0.0.1:${port}/healthz`).then(
+            (r) => r.ok,
+            () => false,
+          );
+          if (!up) await new Promise((r) => setTimeout(r, 200));
+        }
+        expect(up).toBe(true);
+        const before = (await events("anchor")).length;
+        child.kill("SIGTERM");
+        expect(await exited).toBe(0);
+        expect((await events("anchor")).length).toBe(before + 1);
+      } finally {
+        child.kill("SIGKILL");
+      }
+    },
+    TIMEOUT,
+  );
+});

@@ -386,6 +386,85 @@ describe.skipIf(!dbAvailable)("call pipeline on Postgres", () => {
   );
 
   it(
+    "withholds oversize upstream output instead of cutting it, with an audit row",
+    async () => {
+      const seen: number[] = [];
+      const spy: Classifier = {
+        classify: (text) => {
+          seen.push(text.length);
+          return heuristicClassifier.classify(text);
+        },
+      };
+      const cap = 1000;
+      const pii = [
+        "4111 1111 1111 1111",
+        "split.person@example.com",
+        "123-45-6789",
+        "415-555-0134",
+      ];
+      const run = async (body: string) => {
+        const server = new McpServer({ name: "big", version: "0.0.0" });
+        server.registerTool(
+          "tickets_get",
+          { description: "big", inputSchema: { id: z.string() } },
+          () => text(body),
+        );
+        const g = await createGateway({
+          db: t.app.db,
+          policy,
+          policySha: sha,
+          upstreams: [inMemoryUpstream("big", server)],
+          hmacKey,
+          classifier: spy,
+          logger,
+          maxOutputChars: cap,
+        });
+        try {
+          return await g.handleCall({
+            agentKeyId: keyId,
+            role: "support",
+            tool: "tickets_get",
+            args: { id: "T-100" },
+          });
+        } finally {
+          await g.close();
+        }
+      };
+      const atCap = await run("x".repeat(cap));
+      expect(atCap.status).toBe("completed");
+      expect(seen).toEqual([cap]);
+      for (const value of pii) {
+        const straddle = "x".repeat(cap - 5) + value + "y".repeat(50);
+        const out = await run(straddle);
+        expect(out).toMatchObject({ status: "denied", ruleId: "upstream.output_too_large" });
+        expect(JSON.stringify(out)).not.toContain(value.slice(0, 5));
+        const done = await forTrace("call.completed", out.traceId);
+        expect(done).toHaveLength(1);
+        expect(done[0]?.json.ruleId).toBe("upstream.output_too_large");
+      }
+      expect(seen).toEqual([cap]);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "uses a supplied trace id",
+    async () => {
+      const traceId = randomBytes(16).toString("hex");
+      const out = await gw.handleCall({
+        agentKeyId: keyId,
+        role: "support",
+        tool: "tickets_list",
+        args: {},
+        traceId,
+      });
+      expect(out.traceId).toBe(traceId);
+      expect(await forTrace("call.decided", traceId)).toHaveLength(1);
+    },
+    TIMEOUT,
+  );
+
+  it(
     "keeps the audit chain valid",
     async () => {
       const v = await verifyChain(t.app.db);

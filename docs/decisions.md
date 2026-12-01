@@ -288,3 +288,22 @@ The acceptance test runs `handleCall` on a throwaway Postgres database, then ren
 ## ADR-164 List capped at 100 newest results (2026-12-01)
 
 The list shows the 100 newest rows with no pagination. Filtering and paging belong to the audit browser (T09).
+## ADR-150 Role comes from agent_keys, never the request (2026-12-01)
+
+The bearer token is hashed (sha256) and looked up in `agent_keys`; the key's `role` and id go to `handleCall`. Role or key fields in args or `_meta` are ignored. Missing, malformed and unknown tokens get 401; a revoked token gets 401 and an `auth.rejected` event.
+
+## ADR-151 Only revoked keys are audited on auth failure (2026-12-01)
+
+Unknown or absent tokens write no audit row, so an unauthenticated caller cannot grow the chain. A revoked key is a known actor, so its attempt is recorded with key id and role, never the token.
+
+## ADR-152 Per-request low-level Server, role-filtered tools (2026-12-01)
+
+Each POST builds a stateless `Server` and `StreamableHTTPServerTransport` (JSON responses). `tools/list` returns upstream tools whose rule for the role is not `deny`, plus `gateway_approval_status`. Policy still decides every call. Malformed call requests map to a clean `isError` result.
+
+## ADR-153 Boot records policy.loaded; serve runs as mcpgw_app (2026-12-01)
+
+Boot inserts the policy into `policy_versions` and appends `policy.loaded`. A different sha under an existing version aborts startup. `serve` swaps the owner URL for the `mcpgw_app` role and refuses to start if `current_user` differs. SIGTERM appends an `anchor` event, closes, exits 0.
+
+## ADR-154 Oversize upstream output is withheld, not cut (2026-12-01)
+
+Upstream text longer than 65,536 characters (`maxOutputChars`) is dropped before redact and classify. The call ends `denied` with rule `upstream.output_too_large` and a `call.completed` audit row. Cutting first would split a PII value across the boundary and leak the fragment; failing closed bounds regex and classifier cost without that risk.

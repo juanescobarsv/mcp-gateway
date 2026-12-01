@@ -16,7 +16,10 @@ import { createNonce, wrapUntrusted, type Classifier } from "../firewall/index.j
 import { decide, type PolicyDecision, type PolicyFile } from "../policy/index.js";
 import { redact } from "../redact/index.js";
 
-export const CallContextSchema = ToolCallRequestSchema.extend({ agentKeyId: z.string().min(1) });
+export const CallContextSchema = ToolCallRequestSchema.extend({
+  agentKeyId: z.string().min(1),
+  traceId: z.string().min(1).optional(),
+});
 export type CallContext = z.infer<typeof CallContextSchema>;
 
 export interface PipelineDeps {
@@ -29,6 +32,7 @@ export interface PipelineDeps {
   logger: Logger;
   approvalTtlMs: number;
   upstreamTimeoutMs: number;
+  maxOutputChars: number;
 }
 
 const RATE_LOCK_NAMESPACE = 7_243_002;
@@ -103,6 +107,7 @@ async function recordDecision(
 interface UpstreamResult {
   text: string;
   isError: boolean;
+  oversize?: boolean;
 }
 
 async function callUpstream(deps: PipelineDeps, ctx: CallContext): Promise<UpstreamResult> {
@@ -117,6 +122,7 @@ async function callUpstream(deps: PipelineDeps, ctx: CallContext): Promise<Upstr
       .filter((p): p is { type: "text"; text: string } => p?.type === "text")
       .map((p) => p.text)
       .join("\n");
+    if (text.length > deps.maxOutputChars) return { text: "", isError: false, oversize: true };
     return { text, isError: res.isError === true };
   } catch (error) {
     deps.logger.warn("upstream call failed", errorFields(error));
@@ -127,7 +133,7 @@ async function callUpstream(deps: PipelineDeps, ctx: CallContext): Promise<Upstr
 export async function handleCall(input: CallContext, deps: PipelineDeps): Promise<CallOutcome> {
   const ctx = CallContextSchema.parse({ ...input, tool: input.tool.normalize("NFC") });
   const started = performance.now();
-  const traceId = randomUUID();
+  const traceId = ctx.traceId ?? randomUUID();
   const log = deps.logger.child(traceId);
   const base: AuditBody = {
     v: 1,
@@ -181,6 +187,7 @@ export async function handleCall(input: CallContext, deps: PipelineDeps): Promis
     return { status: "denied", traceId, ruleId, reason };
   };
 
+  if (upstream.oversize) return fail("upstream.output_too_large", "upstream output too large");
   if (upstream.isError) return fail("upstream.error", "upstream call failed");
 
   let redacted: ReturnType<typeof redact>;

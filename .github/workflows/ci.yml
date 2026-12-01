@@ -22,9 +22,9 @@ jobs:
       APP_DB_PASSWORD: ci-app-db
       SEED_APPROVER_PASSWORD: ci-approver
       SEED_VIEWER_PASSWORD: ci-viewer
-      AGENT_TOKEN_SUPPORT: ci-support
-      AGENT_TOKEN_BILLING: ci-billing
-      AGENT_TOKEN_OPS: ci-ops
+      AGENT_TOKEN_SUPPORT: ci-support-token-0001
+      AGENT_TOKEN_BILLING: ci-billing-token-0001
+      AGENT_TOKEN_OPS: ci-ops-token-000001
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4

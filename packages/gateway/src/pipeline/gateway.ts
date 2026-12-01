@@ -1,4 +1,5 @@
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import type { Tool } from "@modelcontextprotocol/sdk/types.js";
 import { createLogger, type CallOutcome, type Db, type Logger } from "@mcpgw/shared";
 import { heuristicClassifier, type Classifier } from "../firewall/index.js";
 import type { PolicyFile } from "../policy/index.js";
@@ -15,9 +16,11 @@ export interface GatewayConfig {
   logger?: Logger;
   approvalTtlMs?: number;
   upstreamTimeoutMs?: number;
+  maxOutputChars?: number;
 }
 
 export interface Gateway {
+  readonly catalog: readonly Tool[];
   handleCall(ctx: CallContext): Promise<CallOutcome>;
   close(): Promise<void>;
 }
@@ -25,6 +28,7 @@ export interface Gateway {
 export async function createGateway(config: GatewayConfig): Promise<Gateway> {
   const clients: Client[] = [];
   const tools = new Map<string, Client>();
+  const catalog: Tool[] = [];
   try {
     for (const upstream of config.upstreams) {
       const client = await upstream.connect();
@@ -32,6 +36,7 @@ export async function createGateway(config: GatewayConfig): Promise<Gateway> {
       for (const tool of (await client.listTools()).tools) {
         if (tools.has(tool.name)) throw new Error(`duplicate upstream tool ${tool.name}`);
         tools.set(tool.name, client);
+        catalog.push(tool);
       }
     }
   } catch (error) {
@@ -48,8 +53,10 @@ export async function createGateway(config: GatewayConfig): Promise<Gateway> {
     logger: config.logger ?? createLogger(),
     approvalTtlMs: config.approvalTtlMs ?? 15 * 60_000,
     upstreamTimeoutMs: config.upstreamTimeoutMs ?? 10_000,
+    maxOutputChars: config.maxOutputChars ?? 65_536,
   };
   return {
+    catalog,
     handleCall: (ctx) => handleCall(ctx, deps),
     close: async () => {
       await Promise.all(clients.map((c) => c.close()));
