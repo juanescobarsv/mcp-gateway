@@ -116,6 +116,13 @@ Later tasks add their own schemas and example lines.
 Operator passwords and agent tokens are read from env and stored as scrypt or sha256 hashes. Re-seeding with a changed value rotates the hash and leaves row counts unchanged.
 Fixtures never hold secret-shaped literals; `synthSecret()` builds them at runtime.
 
+## ADR-120 Redactor is pure and takes the key as an argument (2026-12-01)
+
+`redact(text, hmacKey)` reads no env. The pipeline passes `AUDIT_HMAC_KEY`; tests pass a runtime-built key. The fingerprint is HMAC-SHA256 of the redacted text, so it holds no raw value.
+
+## ADR-121 Detectors are regex plus validators, longest match wins (2026-12-01)
+
+Cards need a Luhn check and 13 to 19 digits, SSNs reject area 000, 666, 900-999, group 00 and serial 0000, phones reject letter or hyphen prefixes so order ids stay intact. Overlapping spans resolve by length, then position. Placeholders are `[TYPE_n]`, numbered per type in text order. The AWS pattern accepts lowercase after `AKIA` so `synthSecret("aws")` matches.
 ## ADR-130 Fake CRM seed lives in shared (2026-12-01)
 
 `seedFakes()` is in `packages/shared/src/db/fakes.ts` and is called by `seedDatabase`. Gateway depends on shared, so the seed cannot import gateway. The gateway fakes read the same rows.

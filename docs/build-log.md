@@ -14,4 +14,5 @@ Architecture, plan (19 tasks), agent brief and ADRs committed.
 | T01 | t01-foundation-a | 3 | merged |
 
 Carry to T04: canonicalJson and logger turn Date/Error into `{}`; fix before hashing audit bodies.
+| T05 | t05-pii-redactor | see PR | redact/ detectors, longest-match, HMAC fingerprint |
 | T07 | t07-upstream-fakes | see PR | five in-memory MCP fakes, contracts.json, seedFakes, side effects in Postgres |

@@ -3,4 +3,5 @@ timestamp	phase	decision	why	evidence	result
 2026-12-01T17:10:00Z	plan	plan committed, start T01	plan docs were uncommitted at resume	docs/plan.md	ok
 2026-12-01T18:00:00Z	T01	env split per consumer, grants in setup script	web build and tests need no seed secrets	docs/decisions.md ADR-100..102	ok
 2026-12-01T17:30:00Z	foundation	merged T01 after reviewer pass	PR #3	ok
+2026-12-01T17:20:29Z	T05	pure redact(text,key) with regex+validator detectors	no env coupling, deterministic	docs/decisions.md ADR-120..121	ok
 2026-12-01T19:00:00Z	T07	seedFakes in shared, fixtures as TS modules	gateway depends on shared; avoids a cycle	docs/decisions.md ADR-130..131	ok

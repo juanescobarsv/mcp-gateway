@@ -59,7 +59,7 @@ One gateway process, one Next.js admin, one Postgres (ADR-002). The gateway core
    - deny: return an MCP error result with the rule id. No upstream call.
    - needs_approval: insert an `approvals` row (status `pending`, args, args fingerprint), append `approval.requested`, return `{status: "pending_approval", approvalId}`. The agent polls the built-in `gateway_approval_status` tool (ADR-012).
    - allow: call the upstream tool through its MCP client.
-5. Redact the upstream text output: typed placeholders `[REDACTED:EMAIL#1]`, per-type counts, HMAC fingerprint of the raw output (ADR-008).
+5. Redact the upstream text output: typed placeholders `[EMAIL_1]`, per-type counts, HMAC fingerprint of the redacted output (ADR-008, ADR-120).
 6. Firewall the redacted output: score and signal ids. At or above the threshold (and policy `injection: quarantine`): quarantine, and the model receives a notice with the quarantine id only. Otherwise wrap in untrusted-data delimiters (ADR-015).
 7. Store the redacted output in `tool_results` (purgeable). Append `call.completed` with counts, fingerprints, verdict and latency (total, upstream). Return.
 
