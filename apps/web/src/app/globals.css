@@ -1,8 +1,60 @@
 @import "tailwindcss";
 @import "./tokens.css";
 
-body {
-  background: var(--bg, #ffffff);
-  color: var(--fg, #171717);
-  font-family: var(--font-geist-sans), system-ui, sans-serif;
+@custom-variant dark {
+  &:where([data-theme="dark"], [data-theme="dark"] *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not([data-theme]), :root:not([data-theme]) *) {
+      @slot;
+    }
+  }
+}
+
+/* Tailwind utilities backed by the tokens: bg-surface, border-line, text-fg-2, text-critical-fg, ... */
+@theme inline {
+  --font-sans: var(--font-geist-sans), "Geist", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), "Geist Mono", ui-monospace, SFMono-Regular, monospace;
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-line: var(--border);
+  --color-line-strong: var(--border-strong);
+  --color-fg: var(--text);
+  --color-fg-2: var(--text-2);
+  --color-fg-3: var(--text-3);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+  --color-track: var(--track);
+  --color-good-fg: var(--good-fg);
+  --color-warning-fg: var(--warning-fg);
+  --color-serious-fg: var(--serious-fg);
+  --color-critical-fg: var(--critical-fg);
+}
+
+/* Type scale from the design system (13 base): text-2xs 11, text-xs 12, text-sm 13, h2 15, stat 20, budget 28, score 40. */
+@theme {
+  --text-2xs: 11px;
+  --text-2xs--line-height: 1.45;
+  --text-xs: 12px;
+  --text-xs--line-height: 1.45;
+  --text-sm: 13px;
+  --text-sm--line-height: 1.45;
+  --text-stat: 20px;
+  --text-stat--line-height: 1.2;
+}
+
+/* Only color and background animate (120 ms linear); tokens.css turns transitions off for reduced motion. */
+a,
+button,
+summary,
+[role="tab"] {
+  transition:
+    color 120ms linear,
+    background-color 120ms linear,
+    border-color 120ms linear;
+}
+button:active:not(:disabled) {
+  transform: translateY(1px);
 }

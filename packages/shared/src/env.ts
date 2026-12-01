@@ -17,8 +17,15 @@ export const LogEnvSchema = z.object({
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
 });
 
+export const WebEnvSchema = DbEnvSchema.pick({ DATABASE_URL: true }).extend({
+  SESSION_SECRET: z
+    .string()
+    .min(32)
+    .refine((v) => !v.startsWith("change-me"), "SESSION_SECRET must not be the placeholder"),
+});
+
 export const envKeys = (): string[] =>
-  [SeedEnvSchema, LogEnvSchema].flatMap((schema) => Object.keys(schema.shape));
+  [SeedEnvSchema, LogEnvSchema, WebEnvSchema].flatMap((schema) => Object.keys(schema.shape));
 
 export type DbEnv = z.infer<typeof DbEnvSchema>;
 export type SeedEnv = z.infer<typeof SeedEnvSchema>;

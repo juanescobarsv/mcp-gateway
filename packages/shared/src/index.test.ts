@@ -10,6 +10,7 @@ import {
   canonicalJson,
   createLogger,
   envKeys,
+  WebEnvSchema,
   hashPassword,
   readEnv,
   DbEnvSchema,
@@ -145,6 +146,21 @@ describe("env", () => {
     const keys = envKeys();
     expect(keys.length).toBeGreaterThan(0);
     expect(keys.filter((k) => !declared.has(k))).toEqual([]);
+  });
+  it("rejects the SESSION_SECRET placeholder from .env.example", () => {
+    const example = readFileSync(new URL("../../../.env.example", import.meta.url), "utf8");
+    const line = example.split("\n").find((l) => l.startsWith("SESSION_SECRET="));
+    const placeholder = line?.slice("SESSION_SECRET=".length) ?? "";
+    const base = { DATABASE_URL: "x" };
+    expect(placeholder).not.toBe("");
+    expect(WebEnvSchema.safeParse({ ...base, SESSION_SECRET: placeholder }).success).toBe(false);
+    expect(WebEnvSchema.safeParse({ ...base, SESSION_SECRET: "k".repeat(32) }).success).toBe(true);
+  });
+  it("rejects a long SESSION_SECRET that starts with change-me", () => {
+    const secret = `change-me-${"k".repeat(40)}`;
+    expect(WebEnvSchema.safeParse({ DATABASE_URL: "x", SESSION_SECRET: secret }).success).toBe(
+      false,
+    );
   });
   it("rejects a missing required variable", () => {
     expect(() => readEnv(DbEnvSchema, { DATABASE_URL: "x" })).toThrow();

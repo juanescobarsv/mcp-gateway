@@ -3,6 +3,7 @@ timestamp	phase	decision	why	evidence	result
 2026-12-01T17:10:00Z	plan	plan committed, start T01	plan docs were uncommitted at resume	docs/plan.md	ok
 2026-12-01T18:00:00Z	T01	env split per consumer, grants in setup script	web build and tests need no seed secrets	docs/decisions.md ADR-100..102	ok
 2026-12-01T17:30:00Z	foundation	merged T01 after reviewer pass	PR #3	ok
+2026-12-01T19:00:00Z	T02	stateless HMAC session, proxy plus page guards	no session table needed for 2 operators	docs/decisions.md ADR-105..109	ok
 2026-12-01T19:00:00Z	T03	policy schema local to gateway, rule ids name constraint	keeps shared untouched, auditable denials	docs/decisions.md ADR-110..112	ok
 2026-12-01T19:00:00Z	T06	sum-capped weights, threshold 0.6, nonce wrapper	deterministic and testable per signal	docs/decisions.md ADR-125	ok
 2026-12-01T17:20:29Z	T05	pure redact(text,key) with regex+validator detectors	no env coupling, deterministic	docs/decisions.md ADR-120..121	ok

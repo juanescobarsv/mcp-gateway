@@ -15,6 +15,7 @@ Architecture, plan (19 tasks), agent brief and ADRs committed.
 | T03 | t03-policy-engine | see PR | pure decide, loadPolicy with stable sha, v1 policy and expect rows, 43 tests |
 
 Carry to T04: canonicalJson and logger turn Date/Error into `{}`; fix before hashing audit bodies.
+| T02 | t02-foundation-b | see PR | HMAC session cookie, proxy gate, login/logout, guards, shell, UI primitives, 5 stub pages, screenshots |
 | T06 | t06-injection-firewall | see PR | firewall signals, wrapper, claude-cli classifier |
 | T05 | t05-pii-redactor | see PR | redact/ detectors, longest-match, HMAC fingerprint |
 | T07 | t07-upstream-fakes | see PR | five in-memory MCP fakes, contracts.json, seedFakes, side effects in Postgres |

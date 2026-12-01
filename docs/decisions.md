@@ -116,6 +116,25 @@ Later tasks add their own schemas and example lines.
 Operator passwords and agent tokens are read from env and stored as scrypt or sha256 hashes. Re-seeding with a changed value rotates the hash and leaves row counts unchanged.
 Fixtures never hold secret-shaped literals; `synthSecret()` builds them at runtime.
 
+## ADR-105 Session cookie is a stateless HMAC token (2026-12-01)
+
+The cookie holds `{sub, email, role, exp}` signed with HMAC-SHA256 under `SESSION_SECRET` (min 32 chars), 12 h lifetime, HttpOnly, SameSite=Lax, Secure in production. Verification uses `timingSafeEqual` and a Zod parse. No server session table; logout deletes the cookie. Revocation before expiry needs a secret rotation.
+
+## ADR-106 Proxy is the page gate, guards protect actions (2026-12-01)
+
+`proxy.ts` redirects any request without a valid session to `/login`, excluding `/login` and Next static assets. It fails closed if `SESSION_SECRET` is unset. The stub pages rely on the proxy alone. `requireOperator()` and `requireApprover()` are for Server Actions and pages that read operator data or mutate state (T12, T15); a viewer calling `requireApprover()` gets a `ForbiddenError`. A matcher test pins the exclusions (case-sensitive, escaped dot).
+
+## ADR-107 UI primitives copied, trimmed to what the shell uses (2026-12-01)
+
+Primitives and shell are copied from a sibling project and cut to panel, data-table, status-pill, kbd, states, skeleton, page-header, stat, nav, theme toggle and go-shortcuts. Status text colors live in `tokens.css` so no hex literal appears in components. The theme storage key is `mcpgw-theme`.
+
+## ADR-108 Test dependencies for web components (2026-12-01)
+
+`apps/web` adds four dev dependencies `jsdom`, `@testing-library/react`, `@testing-library/dom` and `@testing-library/jest-dom` to render primitives in Vitest. Vitest runs two projects: node for `src/lib`, jsdom for `src/components`.
+
+## ADR-109 Login flow is a server action, covered by Playwright (2026-12-01)
+
+Login looks up the operator by email and checks the scrypt hash in a server action; failure returns a fixed message and sets no cookie. The flow needs Postgres, so it is tested in Playwright (`e2e/auth.spec.ts`) and not in unit tests. Screenshots are refreshed with `CAPTURE_SCREENSHOTS=1`.
 ## ADR-110 Policy schema lives in the gateway (2026-12-01)
 
 The policy file schema (per-tool `args` constraints, `rateLimit.perMinute`, `injection`) is defined in `packages/gateway/src/policy/schema.ts` and is strict. The coarser `PolicySchema` in shared is unused by the gateway and is left for T08 to remove.
@@ -146,3 +165,22 @@ Cards need a Luhn check and 13 to 19 digits, SSNs reject area 000, 666, 900-999,
 ## ADR-131 CRM lookup is parameterized and numeric-only (2026-12-01)
 
 `crm_lookup_customer` rejects non-digit ids as not found and queries with a bound parameter. Contracts are pinned in `upstreams/contracts.json`; a schema change must update that file in the same PR.
+## ADR-105 Session cookie is a stateless HMAC token (2026-12-01)
+
+The cookie holds `{sub, email, role, exp}` signed with HMAC-SHA256 under `SESSION_SECRET` (min 32 chars), 12 h lifetime, HttpOnly, SameSite=Lax, Secure in production. Verification uses `timingSafeEqual` and a Zod parse. No server session table; logout deletes the cookie. Revocation before expiry needs a secret rotation.
+
+## ADR-106 Proxy is the page gate, guards protect actions (2026-12-01)
+
+`proxy.ts` redirects any request without a valid session to `/login`, excluding `/login` and Next static assets. It fails closed if `SESSION_SECRET` is unset. The stub pages rely on the proxy alone. `requireOperator()` and `requireApprover()` are for Server Actions and pages that read operator data or mutate state (T12, T15); a viewer calling `requireApprover()` gets a `ForbiddenError`. A matcher test pins the exclusions (case-sensitive, escaped dot).
+
+## ADR-107 UI primitives copied, trimmed to what the shell uses (2026-12-01)
+
+Primitives and shell are copied from a sibling project and cut to panel, data-table, status-pill, kbd, states, skeleton, page-header, stat, nav, theme toggle and go-shortcuts. Status text colors live in `tokens.css` so no hex literal appears in components. The theme storage key is `mcpgw-theme`.
+
+## ADR-108 Test dependencies for web components (2026-12-01)
+
+`apps/web` adds four dev dependencies `jsdom`, `@testing-library/react`, `@testing-library/dom` and `@testing-library/jest-dom` to render primitives in Vitest. Vitest runs two projects: node for `src/lib`, jsdom for `src/components`.
+
+## ADR-109 Login flow is a server action, covered by Playwright (2026-12-01)
+
+Login looks up the operator by email and checks the scrypt hash in a server action; failure returns a fixed message and sets no cookie. The flow needs Postgres, so it is tested in Playwright (`e2e/auth.spec.ts`) and not in unit tests. Screenshots are refreshed with `CAPTURE_SCREENSHOTS=1`.
