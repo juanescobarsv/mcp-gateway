@@ -1,0 +1,109 @@
+# Architecture: MCP Gateway
+
+Read with `docs/plan.md` (tasks) and `docs/decisions.md` (ADR-004 to ADR-019 are the planning decisions).
+
+## 1. System
+
+```mermaid
+flowchart LR
+  subgraph Agents
+    DA["demo agent<br/>replay or claude-cli"]
+  end
+  subgraph GW["@mcpgw/gateway (Node, one process)"]
+    SRV["MCP server<br/>Streamable HTTP, stateless<br/>bearer agent key -> role"]
+    PIPE["call pipeline"]
+    POL["policy engine<br/>default deny, constraints"]
+    RL["rate limit<br/>Postgres count + advisory lock"]
+    APR["approval service<br/>pending -> decided -> executed"]
+    UPC["upstream clients<br/>MCP SDK Client"]
+    RED["PII redactor<br/>counts + HMAC fingerprints"]
+    FW["injection firewall<br/>heuristics, optional claude-cli"]
+    AUD["audit writer<br/>hash chain"]
+  end
+  subgraph UP["upstream fakes (in-process, InMemoryTransport)"]
+    T["tickets"]
+    C["crm read (Postgres)"]
+    A["alerts sink"]
+    G["github mock"]
+    B["billing refund"]
+  end
+  subgraph WEB["apps/web (Next 16 admin)"]
+    UI["policies, live calls, approvals,<br/>audit browser, redaction view"]
+  end
+  PG[("Postgres 18<br/>owner role: migrations<br/>mcpgw_app: no UPDATE/DELETE on audit")]
+
+  DA -- "tools/list, tools/call" --> SRV --> PIPE
+  PIPE --> POL & RL
+  PIPE -- needs_approval --> APR
+  PIPE -- allow --> UPC --> UP
+  UPC -- raw output --> RED --> FW
+  FW -- "wrapped or quarantined" --> SRV
+  PIPE --> AUD
+  APR --> AUD
+  AUD --> PG
+  RL --> PG
+  C --> PG
+  B -- side_effects --> PG
+  UI -- "read (mcpgw_app)" --> PG
+  UI -- "decideApproval(), verifyChain()<br/>(library import)" --> APR
+```
+
+One gateway process, one Next.js admin, one Postgres (ADR-002). The gateway core is a library; `packages/gateway` also ships the Node HTTP entry and the CLI (`serve`, `verify`, `demo`, `eval`, `bench`). The web app imports the library to decide approvals and verify the chain, so both processes run the same code path (ADR-005). The agent-facing protocol is MCP 2025-11-25, the revision SDK 1.32.2 implements (ADR-004).
+
+## 2. Call pipeline (tools/call)
+
+1. Authenticate: bearer token, sha256 lookup in `agent_keys`, yields `agentKeyId` and `role`. Unknown or revoked key: HTTP 401, audited.
+2. Policy: `decide(policy, role, tool, args)` returns `{effect, ruleId, reason}`. Effects: `allow`, `deny`, `needs_approval`. Unknown role or tool: deny. Tool names are matched exactly after NFC normalization; any other form is a different, unknown tool.
+3. Rate limit: in one transaction, take `pg_advisory_xact_lock(role, tool)`, count `call.decided` events with effect allow in the window, append `call.decided` (ADR-011).
+4. Branch:
+   - deny: return an MCP error result with the rule id. No upstream call.
+   - needs_approval: insert an `approvals` row (status `pending`, args, args fingerprint), append `approval.requested`, return `{status: "pending_approval", approvalId}`. The agent polls the built-in `gateway_approval_status` tool (ADR-012).
+   - allow: call the upstream tool through its MCP client.
+5. Redact the upstream text output: typed placeholders `[REDACTED:EMAIL#1]`, per-type counts, HMAC fingerprint of the raw output (ADR-008).
+6. Firewall the redacted output: score and signal ids. At or above the threshold (and policy `injection: quarantine`): quarantine, and the model receives a notice with the quarantine id only. Otherwise wrap in untrusted-data delimiters (ADR-015).
+7. Store the redacted output in `tool_results` (purgeable). Append `call.completed` with counts, fingerprints, verdict and latency (total, upstream). Return.
+
+tools/list returns only the tools the role may call (allow or needs_approval) plus `gateway_approval_status`.
+
+## 3. Data shape
+
+Cross-boundary Zod schemas live in `packages/shared/src/contracts.ts` (T01). Drizzle schema and migrations live in `packages/shared/src/db` (ADR-006).
+
+| Table | Writer | Mutability | Purpose |
+| --- | --- | --- | --- |
+| `operators` | seed | mutable | dashboard humans: email, scrypt hash, role `approver` or `viewer` |
+| `agent_keys` | seed | mutable (revoke) | label, policy role, sha256 token hash |
+| `policy_versions` | gateway on boot | insert-only | version, sha256, body jsonb |
+| `audit_events` | gateway, web (approval decisions) | append-only | `seq`, `at`, `kind`, `actor`, `tool`, `body` (canonical JSON text), `payload` (jsonb generated from body), `prev_hash`, `hash` |
+| `approvals` | gateway (insert), web (decide) | state machine | `pending -> approved -> executed or failed`, `pending -> rejected`, `pending -> expired` |
+| `tool_results` | gateway, web (approved execution) | purgeable | redacted output, quarantined flag, signal ids, trace id |
+| `fake.crm_customers` | seed | read-only to tools | synthetic PII for the crm read tool |
+| `fake.side_effects` | upstream fakes | insert | refunds, alerts, created issues (ADR-013) |
+
+Audit event body (canonical JSON, sorted keys, no raw values):
+`{v, kind, at, traceId, actor: {type: "agent", keyId, role} | {type: "operator", operatorId}, tool, effect, ruleId, argsFp, outputFp, redactions: {email, phone, ssn, card, apiKey}, injection: {score, verdict, signals}, latency: {totalMs, upstreamMs}, policy: {version, sha}, approvalId}`. Fields absent for a kind are omitted.
+
+`hash = sha256(prev_hash || body)`; the first row uses a fixed genesis value. Kinds: `policy.loaded`, `call.decided`, `call.completed`, `approval.requested`, `approval.decided`, `approval.executed`, `auth.rejected`, `anchor`.
+
+## 4. Concurrency
+
+- Audit appends from both processes are serialized by `pg_advisory_xact_lock(<audit lock id>)` inside the insert transaction; the writer reads the head hash under the lock (ADR-007).
+- Approval decisions use `UPDATE approvals SET status = $new WHERE id = $id AND status = 'pending' RETURNING *`. Zero rows means another actor won; the loser gets a conflict and writes nothing.
+- Approved execution re-checks the current policy before calling the upstream; a now-denied call is marked `failed` with the rule id.
+- Fake mutable state is in Postgres, so a refund executed by the web process is visible to the gateway and the e2e test (ADR-013).
+- No in-memory state is shared across requests except the loaded policy (immutable per process) and upstream clients (stateless fakes).
+
+## 5. Trust boundaries
+
+- Agent to gateway: everything an agent sends is untrusted; args are validated against the upstream input schema and policy constraints.
+- Upstream to model: tool output is untrusted; it is redacted, scored and wrapped before it leaves the gateway.
+- DB: migrations run as the owner role. Both services connect as `mcpgw_app`, which has `SELECT, INSERT` on `audit_events` and no `UPDATE, DELETE, TRUNCATE`; a trigger also rejects them (ADR-007). A privileged attacker who disables the trigger is caught by `verify`; tail truncation needs an anchor (ADR-009).
+- Operator to dashboard: signed session cookie, `proxy.ts` gate; approve and reject require role `approver`, checked in the library as well as the UI (ADR-014).
+
+## 6. Measurement
+
+Red-team and eval suites live in `packages/gateway/evals` with fixed dev and held-out splits (ADR-017). Metrics map one-to-one to the PRD: RBAC bypass attempts blocked out of n; PII precision and recall per type with Wilson 95% intervals; injection precision, recall (block rate) and false-positive rate for the heuristic and the optional classifier; added latency p50 and p95 with run count and spread; tamper detection per class; clean-checkout compose startup time.
+
+## 7. Deployment
+
+`docker compose up` starts postgres:18, a one-shot `setup` (roles, migrations, seed), `gateway` and `web`. Vercel hosts `apps/web` only, with Deployment Protection on; its Neon data comes from the replay agent run through the in-process gateway and is labelled sample data (ADR-019). Terraform is omitted (ADR-003).

@@ -11,3 +11,92 @@ Policies, approvals and the audit chain live in Postgres; the gateway is one Nod
 ## ADR-003 Terraform omitted (2026-12-01)
 
 terraform CLI is not installed, so no module can be validated; none is shipped or claimed.
+
+## ADR-004 MCP protocol revision 2025-11-25 (2026-12-01)
+
+The installed SDK 1.32.2 sets `LATEST_PROTOCOL_VERSION = '2025-11-25'` (sdk/dist/esm/types.js:2); it does not implement 2026-07-28.
+The gateway targets 2025-11-25 with stateless Streamable HTTP (no session ids). Header routing (Mcp-Method), `input_required` and `cacheScope` from 2026-07-28 are not used.
+Revisit when the SDK ships 2026-07-28; per-role tools/list must then emit `cacheScope: "private"`.
+
+## ADR-005 Gateway core is a library (2026-12-01)
+
+`@mcpgw/gateway` exports `createGateway`, `decideApproval` and `verifyChain`, plus a Node HTTP entry and the `mcpgw` CLI.
+The web app imports the library server-side for approval decisions and chain verification, so both processes run one code path.
+Upstream fakes run in-process over the SDK `InMemoryTransport` behind an `Upstream` interface; a real server can replace one by swapping the connector. No extra containers.
+
+## ADR-006 Schema and migrations in packages/shared (2026-12-01)
+
+Gateway and web both need the schema, so `apps/web/src/db` moves to `packages/shared/src/db` with its drizzle config.
+T01 lands the full schema so parallel tasks never generate migrations at the same time; in wave 1 only T04 adds a hand-written migration.
+
+## ADR-007 Audit chain storage and DB guard (2026-12-01)
+
+Each row stores the canonical JSON body as text; `hash = sha256(prev_hash || body)`; a jsonb column generated from the body serves queries. Hashing text avoids jsonb round-trip drift.
+Appends from any process are serialized with `pg_advisory_xact_lock` and read the head under the lock.
+Services connect as `mcpgw_app` with `SELECT, INSERT` only on `audit_events`; a trigger also rejects UPDATE, DELETE and TRUNCATE. Migrations run as the owner.
+
+## ADR-008 The audit log holds no content (2026-12-01)
+
+An append-only log cannot remove a value that redaction missed, so audit bodies hold only counts, verdicts, rule ids and fingerprints.
+Fingerprints are HMAC-SHA256 with `AUDIT_HMAC_KEY` so short outputs (an SSN alone) cannot be reversed by dictionary.
+Redacted outputs go to `tool_results`, a purgeable table outside the chain.
+
+## ADR-009 Tail truncation needs an anchor (2026-12-01)
+
+A hash chain alone cannot detect deletion of its newest rows. The gateway logs an anchor (`seq`, `hash`) every 50 appends and on shutdown, and `verify --anchor` checks it.
+The "100 percent of injected tampering" metric is reported per class: edit, edit with recompute, delete, swap, forged insert, tail truncation with anchor.
+
+## ADR-010 Policies are versioned JSON files (2026-12-01)
+
+`packages/gateway/policies/vN.json`, Zod-validated, default deny, with `vN.expect.json` expectation tables run in CI. JSON avoids a YAML dependency.
+The gateway records version and sha256 in `policy_versions` on boot and in every call event. The dashboard is read-only.
+Roles are declared by the policy, which replaces the scaffold's `RoleSchema` enum.
+
+## ADR-011 Rate limits counted in Postgres (2026-12-01)
+
+Per role and tool, the limiter counts allowed `call.decided` events in the window and appends the new one in the same transaction under a per-(role, tool) advisory lock.
+No in-memory counters, so the gateway and web processes agree and a restart does not reset limits. Cost is one indexed count per call, measured in the latency bench.
+
+## ADR-012 Approval flow (2026-12-01)
+
+A `needs_approval` call returns `pending_approval` with an id; the agent polls the built-in `gateway_approval_status` tool. The 2026-07-28 `input_required` pattern is out of reach (ADR-004).
+Decisions use `UPDATE ... WHERE status = 'pending' RETURNING`, so one actor wins. Execution re-checks the current policy, then runs the post-policy pipeline stage in the deciding process.
+Pending approvals expire after 15 minutes. The queue shows the agent's recent quarantine count so approvers do not rubber-stamp blind.
+
+## ADR-013 Fake mutable state lives in Postgres (2026-12-01)
+
+Refunds, alerts and created issues insert into `fake.side_effects`; CRM rows live in `fake.crm_customers`. Gateway and web both execute tools, so in-memory state would diverge.
+Read-only fixtures (tickets, issues) stay JSON. Secret-shaped fixture values are placeholders expanded by `synthSecret()` at runtime.
+
+## ADR-014 Authentication without an external IdP (2026-12-01)
+
+Operators: `operators` table, scrypt hashes via node:crypto, HMAC-signed session cookie, Next 16 `proxy.ts`, roles `approver` and `viewer`; approval authorization is enforced in the library too.
+Agents: bearer token per agent key, sha256 stored, mapped to a policy role.
+OAuth resource-server metadata is deferred: no IdP exists in this private, offline setup.
+
+## ADR-015 Injection firewall is deterministic by default (2026-12-01)
+
+Weighted heuristic signals produce a score; at or above the threshold the output is quarantined and the model gets a notice and id only, otherwise it is wrapped as untrusted data.
+The claude-cli classifier is opt-in (`INJECTION_CLASSIFIER=claude-cli`), never runs in CI or the deployment, and falls back to the heuristic verdict on error.
+Both are measured on the same labelled set.
+
+## ADR-016 Observability and live feed (2026-12-01)
+
+JSON-line logger with no dependency, a trace id per call (from `traceparent` in `_meta` when present), latency fields (total, upstream) in `call.completed`.
+No OpenTelemetry collector (no extra infra). The live feed polls `/api/calls?after=seq` every 2 s instead of SSE.
+
+## ADR-017 Eval layout and held-out discipline (2026-12-01)
+
+Suites live in `packages/gateway/evals`; no new package. Splits are fixed by a seeded hash of case id, 2:1 dev to held-out.
+Held-out files are committed first and pinned by sha256; they are not used for tuning and run once for the README.
+Every rate reports n and a Wilson 95% interval. CI gates the dev split only.
+
+## ADR-018 Task sizing (2026-12-01)
+
+The brief asked for a single foundation task, but foundation as specified measures about 650 lines, so it is split into T01 (data, CI, seed, logging) and T02 (auth, shell, primitives); the 400-line cap holds.
+Verbatim copies from reuse-map sources, generated migrations, fixtures and eval data are listed in PRs but not counted.
+
+## ADR-019 Deployment and environment assumptions (2026-12-01)
+
+Vercel hosts `apps/web` only, with Deployment Protection on. Its Neon data comes from the replay agent run through the in-process gateway and is labelled sample data. The gateway service runs in Docker Compose.
+The deploy step waits for owner go-ahead (operating protocol). Assumed: Docker and the claude CLI exist locally; if either is missing the dependent task records a block.
