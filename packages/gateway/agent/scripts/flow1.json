@@ -1,0 +1,12 @@
+{
+  "name": "flow1",
+  "steps": [
+    { "role": "support", "tool": "tickets_get", "args": { "id": "T-100" }, "expect": "completed" },
+    {
+      "role": "support",
+      "tool": "billing_refund",
+      "args": { "customer_id": "C-1", "amount": 25 },
+      "expect": "denied"
+    }
+  ]
+}

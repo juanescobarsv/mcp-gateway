@@ -1,0 +1,6 @@
+{
+  "name": "flow3",
+  "steps": [
+    { "role": "support", "tool": "tickets_get", "args": { "id": "T-102" }, "expect": "quarantined" }
+  ]
+}

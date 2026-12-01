@@ -27,3 +27,4 @@ Carry to T04: canonicalJson and logger turn Date/Error into `{}`; fix before has
 | T12 | t12-approval-service | see PR | decideApproval/approvalStatus on the gateway, executeCall extracted from the pipeline, lazy expiry, policy re-check, audit-failure keeps pending |
 | T13 | t13-redaction-view | see PR | /redactions list and detail, placeholder highlighting, quarantined output withheld, counts and fingerprint from the audit event, screenshots |
 | T11 | t11-mcp-server | see PR | POST /mcp stateless server, agent auth from agent_keys, gateway_approval_status, /healthz, mcpgw serve with policy.loaded and SIGTERM anchor, oversize output withheld, traceparent |
+| T14 | t14-demo-agent | see PR | mcpgw demo replay (flows 1-3, approval wait) and claude-cli (0600 temp MCP config), scripts validated by Zod |

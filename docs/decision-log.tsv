@@ -28,3 +28,4 @@ timestamp	phase	decision	why	evidence	result
 2026-12-01T21:00:00Z	T10	drop rules without dev matches; fail closed after id words; bound lookbehinds	review of PR 13	72f998f	ok
 2026-12-01T21:00:00Z	T10	PR 13 replaces PR 12 runner and dataset	PR 12 had no attack set	docs/decisions.md ADR-199	ok
 2026-12-01T21:00:00Z	T11	stateless per-request MCP Server; role from agent_keys; audit only revoked-key rejections	no session state; no chain growth by anonymous callers	docs/decisions.md ADR-150..154	ok
+2026-12-01T22:00:00Z	T14	replay classifies reply shape and compares to expect; claude-cli reports timing only	model text is not a verdict; replay must be deterministic	docs/decisions.md ADR-165..169	ok

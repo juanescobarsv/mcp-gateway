@@ -17,6 +17,7 @@ import {
   spawnRun,
   type Run,
 } from "./firewall/index.js";
+import { demoCommand } from "./demo/index.js";
 import { serve } from "./server/serve.js";
 
 const AnchorArg = z
@@ -125,8 +126,16 @@ export async function main(
       return 3;
     }
   }
+  if (command === "demo") {
+    try {
+      return await demoCommand(rest, env, write);
+    } catch (error) {
+      write(`error: ${error instanceof Error ? error.message : "unknown"}`);
+      return 3;
+    }
+  }
   console.error(
-    "usage: mcpgw verify [--anchor <seq>:<hash>] | mcpgw serve | mcpgw eval --suite pii|injection --split dev|heldout [--classifier claude-cli]",
+    "usage: mcpgw verify [--anchor <seq>:<hash>] | mcpgw serve | mcpgw eval --suite pii|injection --split dev|heldout [--classifier claude-cli] | mcpgw demo --provider replay|claude-cli --script flow1|flow2|flow3 [--gateway-url <url>]",
   );
   return 2;
 }

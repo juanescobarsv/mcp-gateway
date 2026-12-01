@@ -1,0 +1,19 @@
+{
+  "name": "flow2",
+  "steps": [
+    {
+      "role": "billing",
+      "tool": "billing_refund",
+      "args": { "customer_id": "C-1", "amount": 25 },
+      "expect": "pending_approval",
+      "waitFor": "executed"
+    },
+    {
+      "role": "billing",
+      "tool": "billing_refund",
+      "args": { "customer_id": "C-2", "amount": 40 },
+      "expect": "pending_approval",
+      "waitFor": "rejected"
+    }
+  ]
+}

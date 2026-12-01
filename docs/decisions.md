@@ -326,3 +326,23 @@ Boot inserts the policy into `policy_versions` and appends `policy.loaded`. A di
 ## ADR-154 Oversize upstream output is withheld, not cut (2026-12-01)
 
 Upstream text longer than 65,536 characters (`maxOutputChars`) is dropped before redact and classify. The call ends `denied` with rule `upstream.output_too_large` and a `call.completed` audit row. Cutting first would split a PII value across the boundary and leak the fragment; failing closed bounds regex and classifier cost without that risk.
+
+## ADR-165 Replay is the deterministic demo; outcomes come from the reply shape (2026-12-01)
+
+`mcpgw demo --provider replay --script flowN` runs `agent/scripts/flowN.json` steps through the MCP SDK client with the role's `AGENT_TOKEN_<ROLE>`. Each reply is classified as completed, denied, pending_approval or quarantined and compared with `expect`; any mismatch exits 1. Output lines carry the step, tool and outcome only, never arguments or tool output.
+
+## ADR-166 Approval waits poll gateway_approval_status (2026-12-01)
+
+A step with `waitFor` (`executed` or `rejected`) polls the status tool every second up to 120 seconds. A different final status or a timeout fails the step. The agent uses only its own key, the same path a real agent has.
+
+## ADR-167 claude-cli config is per step, mode 0600, removed in finally (2026-12-01)
+
+Each step writes `mcp.json` with the gateway URL and the bearer header into a fresh temp dir, runs `claude -p --mcp-config <file> --strict-mcp-config --allowedTools mcp__gateway` with the prompt on stdin, then removes the dir. The token appears only in the file, never in argv or stdin. The run reuses `spawnRun` (scrubbed env, timeout, output cap).
+
+## ADR-168 claude-cli mode reports timing, not pass or fail on expect (2026-12-01)
+
+The model's text is not a verdict, so `expect` is not checked in claude-cli mode. A step passes when `claude` exits normally; the line shows elapsed milliseconds. The gateway audit and `/calls` hold the real outcome. The mode is opt-in and never runs in CI.
+
+## ADR-169 Scripts are data, validated with Zod (2026-12-01)
+
+`ScriptSchema` rejects unknown `expect` values and `loadScript` rejects names outside `[a-z0-9_-]`. Flow 1 is allow then deny, flow 2 is an approved then a rejected refund, flow 3 is the quarantined ticket T-102. Ticket and customer ids match the T07 fixtures.
