@@ -5,13 +5,14 @@ import { z } from "zod";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { count, eq } from "drizzle-orm";
 import { AuditBodySchema, createLogger, schema, seedFakes, type CallOutcome } from "@mcpgw/shared";
-import { AUDIT_LOCK_ID, verifyChain } from "../audit/chain.js";
+import { AUDIT_LOCK_ID, AUDIT_LOCK_TIMEOUT_MS, verifyChain } from "../audit/chain.js";
 import { dbAvailable, createTestDb, type TestDb } from "../audit/test-db.js";
 import { heuristicClassifier, UNTRUSTED_OPEN, type Classifier } from "../firewall/index.js";
 import { loadPolicy, type PolicyFile } from "../policy/index.js";
 import { createUpstreams } from "../upstreams/index.js";
 import { inMemoryUpstream, text } from "../upstreams/types.js";
 import { createGateway, type Gateway } from "./gateway.js";
+import { RATE_LOCK_NAMESPACE } from "./pipeline.js";
 
 const TIMEOUT = 30_000;
 const POLICY_PATH = fileURLToPath(new URL("../../policies/v1.json", import.meta.url));
@@ -309,6 +310,18 @@ describe.skipIf(!dbAvailable)("call pipeline on Postgres", () => {
   it(
     "holds no transaction open during the upstream call",
     async () => {
+      const held = await t.app.pool.connect();
+      try {
+        await held.query("begin");
+        await held.query("select 1");
+        const r = await t.owner.pool.query(
+          "select count(*)::int as n from pg_stat_activity where datname = current_database() and pid <> pg_backend_pid() and state = 'idle in transaction'",
+        );
+        expect(r.rows[0].n).toBe(1);
+      } finally {
+        await held.query("rollback");
+        held.release();
+      }
       let idle = -1;
       const server = new McpServer({ name: "probe", version: "0.0.0" });
       server.registerTool(
@@ -460,6 +473,106 @@ describe.skipIf(!dbAvailable)("call pipeline on Postgres", () => {
       });
       expect(out.traceId).toBe(traceId);
       expect(await forTrace("call.decided", traceId)).toHaveLength(1);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "rate limits needs_approval calls and bounds pending approvals",
+    async () => {
+      const limited: PolicyFile = structuredClone(policy);
+      const rule = limited.roles.billing?.billing_refund;
+      if (rule) rule.rateLimit = { perMinute: 5 };
+      await t.reset();
+      const strict = await make(limited);
+      const before = await tally(schema.approvals);
+      try {
+        const outs: CallOutcome[] = [];
+        for (let i = 0; i < 6; i++) {
+          outs.push(
+            await strict.handleCall({
+              agentKeyId: keyId,
+              role: "billing",
+              tool: "billing_refund",
+              args: { customer_id: `c${i}`, amount: 5 },
+            }),
+          );
+        }
+        expect(outs.filter((o) => o.status === "pending_approval")).toHaveLength(5);
+        expect(outs.filter((o) => o.status === "denied")).toEqual([
+          expect.objectContaining({ ruleId: "rate_limit" }),
+        ]);
+        expect((await tally(schema.approvals)) - before).toBe(5);
+      } finally {
+        await strict.close();
+      }
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "rejects a caller-supplied tool or role outside the wrapper format before any audit row",
+    async () => {
+      const planted = `planted-${randomUUID()}`;
+      const rows = (await events()).length;
+      for (const bad of [
+        { role: "support", tool: planted },
+        { role: planted, tool: "tickets_get" },
+        { role: "support", tool: "a".repeat(65) },
+      ]) {
+        await expect(gw.handleCall({ agentKeyId: keyId, args: {}, ...bad })).rejects.toThrow();
+      }
+      const after = await events();
+      expect(after).toHaveLength(rows);
+      expect(after.map((e) => e.body).join("\n")).not.toContain(planted);
+      expect(await call("support", "tickets_get", { id: "T-100" })).toMatchObject({
+        status: "completed",
+      });
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "fails fast when the rate-limit advisory lock stays held",
+    async () => {
+      const limited: PolicyFile = structuredClone(policy);
+      const rule = limited.roles.billing?.billing_refund;
+      if (rule) rule.rateLimit = { perMinute: 5 };
+      const strict = await make(limited);
+      const holder = await t.owner.pool.connect();
+      try {
+        await holder.query("select pg_advisory_lock($1, hashtext($2))", [
+          RATE_LOCK_NAMESPACE,
+          "billing:billing_refund",
+        ]);
+        const started = Date.now();
+        const out = await strict.handleCall({
+          agentKeyId: keyId,
+          role: "billing",
+          tool: "billing_refund",
+          args: { customer_id: "c-lock", amount: 5 },
+        });
+        expect(out.status).toBe("denied");
+        expect(Date.now() - started).toBeLessThan(AUDIT_LOCK_TIMEOUT_MS + 10_000);
+      } finally {
+        await holder.query("select pg_advisory_unlock_all()");
+        holder.release();
+        await strict.close();
+      }
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "refuses to start with a short hmacKey or an invalid upstream tool name",
+    async () => {
+      const base = { db: t.app.db, policy, policySha: sha, upstreams: [], logger };
+      await expect(createGateway({ ...base, hmacKey: "short" })).rejects.toThrow(/hmacKey/);
+      const server = new McpServer({ name: "bad", version: "0.0.0" });
+      server.registerTool("Bad-Tool", { inputSchema: { id: z.string() } }, () => text("ok"));
+      await expect(
+        createGateway({ ...base, hmacKey, upstreams: [inMemoryUpstream("bad", server)] }),
+      ).rejects.toThrow(/invalid upstream tool name/);
     },
     TIMEOUT,
   );

@@ -4,7 +4,7 @@ export const UNTRUSTED_OPEN = "<<<UNTRUSTED";
 export const UNTRUSTED_CLOSE = "<<<END UNTRUSTED";
 
 const NONCE_FORMAT = /^[0-9a-f]{16,64}$/;
-const TOOL_FORMAT = /^[a-z][a-z0-9_]{0,63}$/;
+export const TOOL_FORMAT = /^[a-z][a-z0-9_]{0,63}$/;
 
 export const createNonce = (): string => randomBytes(12).toString("hex");
 

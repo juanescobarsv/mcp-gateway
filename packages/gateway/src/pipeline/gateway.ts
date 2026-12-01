@@ -1,7 +1,7 @@
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import type { Tool } from "@modelcontextprotocol/sdk/types.js";
 import { createLogger, type CallOutcome, type Db, type Logger } from "@mcpgw/shared";
-import { heuristicClassifier, type Classifier } from "../firewall/index.js";
+import { TOOL_FORMAT, heuristicClassifier, type Classifier } from "../firewall/index.js";
 import type { PolicyFile } from "../policy/index.js";
 import type { Upstream } from "../upstreams/index.js";
 import {
@@ -34,7 +34,12 @@ export interface Gateway {
   close(): Promise<void>;
 }
 
+const MIN_HMAC_KEY_LENGTH = 16;
+
 export async function createGateway(config: GatewayConfig): Promise<Gateway> {
+  if (config.hmacKey.length < MIN_HMAC_KEY_LENGTH) {
+    throw new Error(`hmacKey must be at least ${MIN_HMAC_KEY_LENGTH} characters`);
+  }
   const clients: Client[] = [];
   const tools = new Map<string, Client>();
   const catalog: Tool[] = [];
@@ -43,6 +48,7 @@ export async function createGateway(config: GatewayConfig): Promise<Gateway> {
       const client = await upstream.connect();
       clients.push(client);
       for (const tool of (await client.listTools()).tools) {
+        if (!TOOL_FORMAT.test(tool.name)) throw new Error(`invalid upstream tool name ${tool.name}`);
         if (tools.has(tool.name)) throw new Error(`duplicate upstream tool ${tool.name}`);
         tools.set(tool.name, client);
         catalog.push(tool);

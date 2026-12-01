@@ -11,13 +11,15 @@ import {
   type Db,
   type Logger,
 } from "@mcpgw/shared";
-import { append, type AuditTx } from "../audit/chain.js";
-import { createNonce, wrapUntrusted, type Classifier } from "../firewall/index.js";
+import { AUDIT_LOCK_TIMEOUT_MS, append, type AuditTx } from "../audit/chain.js";
+import { TOOL_FORMAT, createNonce, wrapUntrusted, type Classifier } from "../firewall/index.js";
 import { decide, type PolicyDecision, type PolicyFile } from "../policy/index.js";
 import { redact } from "../redact/index.js";
 
 export const CallContextSchema = ToolCallRequestSchema.extend({
   agentKeyId: z.string().min(1),
+  role: z.string().regex(TOOL_FORMAT),
+  tool: z.string().regex(TOOL_FORMAT),
   traceId: z.string().min(1).optional(),
 });
 export type CallContext = z.infer<typeof CallContextSchema>;
@@ -35,7 +37,7 @@ export interface PipelineDeps {
   maxOutputChars: number;
 }
 
-const RATE_LOCK_NAMESPACE = 7_243_002;
+export const RATE_LOCK_NAMESPACE = 7_243_002;
 const RATE_WINDOW = sql`interval '1 minute'`;
 
 export const fingerprint = (key: string, value: unknown) =>
@@ -63,6 +65,9 @@ async function recordDecision(
 ): Promise<Decided> {
   return deps.db.transaction(async (tx: AuditTx) => {
     let decision = initial;
+    await tx.execute(
+      sql`select set_config('lock_timeout', ${`${AUDIT_LOCK_TIMEOUT_MS}ms`}, true)`,
+    );
     if (decision.effect !== "deny" && decision.rateLimitPerMinute) {
       await tx.execute(
         sql`select pg_advisory_xact_lock(${RATE_LOCK_NAMESPACE}, hashtext(${`${ctx.role}:${ctx.tool}`}))`,
