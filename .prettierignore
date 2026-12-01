@@ -1,0 +1,11 @@
+# Prettier ignores
+pnpm-lock.yaml
+.next
+.turbo
+dist
+coverage
+playwright-report
+test-results
+drizzle/meta
+# Verbatim copy of the factory design tokens; keep byte-identical.
+apps/web/src/app/tokens.css

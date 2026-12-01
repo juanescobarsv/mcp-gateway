@@ -1,0 +1,12 @@
+# MCP Gateway
+
+> A Model Context Protocol (MCP) gateway between AI agents and company tools: role-based tool policy, human approval for risky tools, PII redaction, prompt-injection quarantine and a hash-chained audit trail. Private repository; synthetic data. Status: scaffold (v0.1.0).
+
+## Stack
+TypeScript strict, Node, @modelcontextprotocol/sdk, Next.js 16 (admin dashboard), Zod 4, Postgres (Neon, Docker), Drizzle ORM, Vitest, Playwright, pnpm workspaces, Turborepo, GitHub Actions, Vercel.
+
+## Layout
+- packages/gateway: gateway service (MCP server to agents, MCP client to upstream tools)
+- packages/shared: Zod schemas shared by gateway and web
+- apps/web: admin dashboard (Precision Console design)
+- docs/prd.md: product requirements

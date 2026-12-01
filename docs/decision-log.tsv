@@ -1,0 +1,2 @@
+timestamp	phase	decision	why	evidence	result
+2026-12-01T16:58:10Z	scaffold	monorepo gateway+shared+web	PRD simplicity rule	docs/decisions.md ADR-001..003	ok

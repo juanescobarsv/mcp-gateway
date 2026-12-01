@@ -1,0 +1,4 @@
+* text=auto
+docs/build-log.md merge=union
+docs/decisions.md merge=union
+docs/decision-log.tsv merge=union
