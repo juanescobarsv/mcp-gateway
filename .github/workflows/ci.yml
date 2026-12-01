@@ -59,3 +59,15 @@ jobs:
         run: node packages/gateway/dist/bin.js eval --suite pii --split dev
       - name: Injection dev split against evals/baseline.json
         run: node packages/gateway/dist/bin.js eval --suite injection --split dev
+  compose-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Clean-checkout smoke
+        run: |
+          set -o pipefail
+          scripts/compose-smoke.sh 2>&1 | tee smoke.log
+          { echo '### compose smoke'; echo '```'; grep -E '^(run [0-9]+:|startup seconds)' smoke.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

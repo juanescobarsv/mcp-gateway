@@ -28,6 +28,10 @@ timestamp	phase	decision	why	evidence	result
 2026-12-01T21:00:00Z	T10	drop rules without dev matches; fail closed after id words; bound lookbehinds	review of PR 13	72f998f	ok
 2026-12-01T21:00:00Z	T10	PR 13 replaces PR 12 runner and dataset	PR 12 had no attack set	docs/decisions.md ADR-199	ok
 2026-12-01T21:00:00Z	T11	stateless per-request MCP Server; role from agent_keys; audit only revoked-key rejections	no session state; no chain growth by anonymous callers	docs/decisions.md ADR-150..154	ok
+2026-12-01T22:00:00Z	T17	compose stack with one-shot setup reusing the gateway image	migrations and seed share code with serve	docs/decisions.md ADR-180	ok
+2026-12-01T22:00:00Z	T17	Next standalone with tracing root	workspace packages must be traced	docs/decisions.md ADR-181; local standalone /login 200	ok
+2026-12-01T22:00:00Z	T17	bind 0.0.0.0 only in container, ports on 127.0.0.1	no host exposure	docs/decisions.md ADR-182	ok
+2026-12-01T22:00:00Z	T17	smoke generates secrets, replays flow 1 with curl	no committed secrets; no T14 dependency	docs/decisions.md ADR-183	unverified: docker daemon down
 2026-12-01T22:00:00Z	T15	web builds a lazy Gateway to call decideApproval; action returns 403/400/404/409/410/503 states	decision executes the upstream call; no operator HTTP endpoint exists	docs/decisions.md ADR-170, ADR-171	ok
 2026-12-01T22:00:00Z	T15	redact args in the query layer; quarantine count and audit link from audit events	tool_results has no agent key; raw args must not reach components	docs/decisions.md ADR-172..174; apps/web/src/lib/approvals.ts	ok
 2026-12-01T22:00:00Z	T16	RBAC suite is HTTP-level, blocked means non-200, no result or isError	acceptance needs blocked equals tried with a detectable allowed case	docs/decisions.md ADR-175; packages/gateway/src/server/rbac.test.ts	ok

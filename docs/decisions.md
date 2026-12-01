@@ -327,6 +327,25 @@ Boot inserts the policy into `policy_versions` and appends `policy.loaded`. A di
 
 Upstream text longer than 65,536 characters (`maxOutputChars`) is dropped before redact and classify. The call ends `denied` with rule `upstream.output_too_large` and a `call.completed` audit row. Cutting first would split a PII value across the boundary and leak the fragment; failing closed bounds regex and classifier cost without that risk.
 
+## ADR-180 One image build for gateway and setup (2026-12-01)
+
+`setup` reuses `Dockerfile.gateway` and runs `pnpm db:setup && pnpm db:seed`, so migrations and seed use the same code as `serve`. The image keeps dev dependencies because `tsx` runs the setup scripts. Rejected: a separate migrate image (second build, same code).
+
+## ADR-181 Next standalone with workspace tracing root (2026-12-01)
+
+`apps/web` sets `output: "standalone"` and `outputFileTracingRoot` to the repo root so the workspace packages are traced into the bundle. The web image copies only `.next/standalone`, `.next/static` and `public`.
+
+## ADR-182 Bind 0.0.0.0 only in the container (2026-12-01)
+
+`GATEWAY_HOST=0.0.0.0` is set in `compose.yaml` for the gateway service, never in `.env.example`. Every published port (gateway, web, db) maps to `127.0.0.1` on the host. Containers run as the image `node` user (uid 1000); the db keeps its own image user.
+
+## ADR-183 Smoke script generates secrets from `.env.example` (2026-12-01)
+
+`scripts/compose-smoke.sh` clones HEAD into a temp dir, replaces every `change-me*` value with `openssl rand -hex 16`, and runs the stack under a unique project name and high ports. No secret is committed. Flow 1 is replayed with curl against `/mcp` (allow `tickets_get`, deny `billing_refund`) so T17 does not depend on the T14 demo CLI.
+
+## ADR-184 `docker-compose.yml` renamed to `compose.yaml` (2026-12-01)
+
+The dev-only db file becomes the full stack file. The db stays reachable on `127.0.0.1:${DB_PORT:-5432}` for local `pnpm db:setup`. Postgres 18 data lives under `/var/lib/postgresql` as that image expects.
 ## ADR-170 Web builds its own gateway for decisions (2026-12-01)
 
 `decideApproval` needs the pipeline deps and the upstream clients to execute an approved call. The web app builds a lazy `Gateway` (`lib/gateway.ts`) from `DATABASE_URL`, `GATEWAY_HMAC_KEY` and the policy file (`POLICY_PATH`, default `packages/gateway/policies/v1.json`, resolved from the web app's working directory, so run it from `apps/web`). The gateway connects as `mcpgw_app` (from `DATABASE_URL` and `APP_DB_PASSWORD`), so audit rows are appended without UPDATE or DELETE rights; page reads still use `DATABASE_URL`. A rejected alternative was an HTTP call to the gateway, which has no operator endpoint.
