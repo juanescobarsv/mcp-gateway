@@ -9,6 +9,9 @@
       "default": "./dist/index.js"
     }
   },
+  "bin": {
+    "mcpgw": "./dist/bin.js"
+  },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",

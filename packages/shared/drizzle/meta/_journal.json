@@ -8,6 +8,13 @@
       "when": 1796145174196,
       "tag": "0000_lucky_supernaut",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796145643256,
+      "tag": "0001_audit_guard",
+      "breakpoints": true
     }
   ]
 }

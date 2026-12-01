@@ -116,6 +116,21 @@ Later tasks add their own schemas and example lines.
 Operator passwords and agent tokens are read from env and stored as scrypt or sha256 hashes. Re-seeding with a changed value rotates the hash and leaves row counts unchanged.
 Fixtures never hold secret-shaped literals; `synthSecret()` builds them at runtime.
 
+## ADR-115 Audit seq is assigned under the lock (2026-12-01)
+
+`append` reads the head under `pg_advisory_xact_lock` and writes `seq = head + 1` explicitly. A bigserial would leave gaps after a rolled-back transaction and make "missing row" ambiguous. The head read needs a fresh snapshot after the lock, so `append` assumes READ COMMITTED; REPEATABLE READ fails loudly on the seq primary key. `append` sets `lock_timeout` 2s so a stuck lock holder cannot stall callers.
+
+## ADR-116 Anchor rows precede the next append (2026-12-01)
+
+After every 50 events the next `append` first writes an `anchor` row (actor `operator:system`), then its own event, and returns the anchor `{seq, hash}`. Fifty appends give fifty rows. `verify --anchor <seq>:<hash>` takes the value from the log or an operator copy, since a stored anchor row can be truncated with the tail.
+
+## ADR-117 verify reports the first failing seq (2026-12-01)
+
+Checks per row, in order: contiguous seq, `prev_hash` link, `hash = sha256(prev_hash || body)`, body parses and is canonical, `kind`, `actor` and `tool` columns match the body. A recomputed edit is found at the next row, a delete at the missing seq, a swap at the first swapped seq, tail truncation at `head + 1`. An edit of the newest row with a recomputed hash needs an anchor.
+
+## ADR-118 Date and Error serialize explicitly (2026-12-01)
+
+`canonicalJson` writes a Date as its ISO string and an Error as `{name, message}`; the logger does the same. Both used to emit `{}`, which would hash two different audit bodies identically.
 ## ADR-105 Session cookie is a stateless HMAC token (2026-12-01)
 
 The cookie holds `{sub, email, role, exp}` signed with HMAC-SHA256 under `SESSION_SECRET` (min 32 chars), 12 h lifetime, HttpOnly, SameSite=Lax, Secure in production. Verification uses `timingSafeEqual` and a Zod parse. No server session table; logout deletes the cookie. Revocation before expiry needs a secret rotation.

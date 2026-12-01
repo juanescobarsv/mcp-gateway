@@ -17,6 +17,7 @@ const CREATE_ROLE = `
 
 const GRANTS = `
   DO $$ DECLARE t record; BEGIN
+    EXECUTE format('REVOKE TEMPORARY ON DATABASE %I FROM PUBLIC', current_database());
     EXECUTE format('GRANT CONNECT ON DATABASE %I TO ${APP_ROLE}', current_database());
     GRANT USAGE ON SCHEMA public, fake TO ${APP_ROLE};
     GRANT USAGE ON ALL SEQUENCES IN SCHEMA public, fake TO ${APP_ROLE};
@@ -27,13 +28,28 @@ const GRANTS = `
     END LOOP;
   END $$`;
 
+async function retryCatalogRace(run: () => Promise<unknown>): Promise<void> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await run();
+      return;
+    } catch (error) {
+      const raced = error instanceof Error && /tuple concurrently updated/.test(error.message);
+      if (!raced || attempt === 30) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 25 + Math.random() * 100));
+    }
+  }
+}
+
 export async function setupDatabase(env: DbEnv): Promise<void> {
   const { db, pool } = createDb(env.DATABASE_URL);
   try {
-    await pool.query(CREATE_ROLE);
-    await pool.query(`ALTER ROLE ${APP_ROLE} PASSWORD ${quoteLiteral(env.APP_DB_PASSWORD)}`);
+    await retryCatalogRace(() => pool.query(CREATE_ROLE));
+    await retryCatalogRace(() =>
+      pool.query(`ALTER ROLE ${APP_ROLE} PASSWORD ${quoteLiteral(env.APP_DB_PASSWORD)}`),
+    );
     await migrate(db, { migrationsFolder: MIGRATIONS });
-    await pool.query(GRANTS);
+    await retryCatalogRace(() => pool.query(GRANTS));
   } finally {
     await pool.end();
   }

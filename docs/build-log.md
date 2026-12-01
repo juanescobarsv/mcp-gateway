@@ -12,6 +12,7 @@ Architecture, plan (19 tasks), agent brief and ADRs committed.
 |------|--------|----|--------|
 | T01 | t01-foundation-a | see PR | schema, contracts, db setup and seed, logger, CI with postgres:18 |
 | T01 | t01-foundation-a | 3 | merged |
+| T04 | t04-audit-chain | PR 8 (merged with main, review fixes) | guard migration, append with advisory lock and anchors, verifyChain, mcpgw verify, Date/Error serialization fix, TEMPORARY revoked from PUBLIC, lock_timeout in append, verify exit 3 on errors |
 | T03 | t03-policy-engine | see PR | pure decide, loadPolicy with stable sha, v1 policy and expect rows, 43 tests |
 
 Carry to T04: canonicalJson and logger turn Date/Error into `{}`; fix before hashing audit bodies.

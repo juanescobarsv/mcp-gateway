@@ -42,6 +42,11 @@ describe.skipIf(!url)("db:setup and db:seed", () => {
     );
   }
 
+  it("survives concurrent setup runs on one cluster", async () => {
+    await setupDatabase(env);
+    await Promise.all(Array.from({ length: 12 }, () => setupDatabase(env)));
+  }, 60_000);
+
   it("is idempotent and creates all tables and the app role", async () => {
     await setupDatabase(env);
     await seedDatabase(env);
