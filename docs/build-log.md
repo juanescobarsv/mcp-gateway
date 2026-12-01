@@ -11,3 +11,6 @@ Architecture, plan (19 tasks), agent brief and ADRs committed.
 | Task | Branch | PR | Status |
 |------|--------|----|--------|
 | T01 | t01-foundation-a | see PR | schema, contracts, db setup and seed, logger, CI with postgres:18 |
+| T01 | t01-foundation-a | 3 | merged |
+
+Carry to T04: canonicalJson and logger turn Date/Error into `{}`; fix before hashing audit bodies.
