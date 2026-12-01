@@ -206,6 +206,17 @@ Primitives and shell are copied from a sibling project and cut to panel, data-ta
 
 Login looks up the operator by email and checks the scrypt hash in a server action; failure returns a fixed message and sets no cookie. The flow needs Postgres, so it is tested in Playwright (`e2e/auth.spec.ts`) and not in unit tests. Screenshots are refreshed with `CAPTURE_SCREENSHOTS=1`.
 
+## ADR-145 Eval code in src, data in evals (2026-12-01)
+
+Scorer, loader and runner live in `packages/gateway/src/evals` so `mcpgw eval` ships in the built CLI and counts toward coverage. Versioned data lives in `packages/gateway/evals/data/v1/*.jsonl`, the gate baseline in `evals/baseline.json`, run output in `evals/results/`. Results carry the dataset sha256 and no timestamp, so heuristic reruns are byte-identical.
+
+## ADR-146 PII labels are inline markers with runtime secrets (2026-12-01)
+
+A PII case is text with `[[type|value]]` markers; the loader strips them and computes offsets. API keys appear only as `{{secret:aws|github|api|slack|stripe}}` tokens, expanded at load from `synthSecret` or split prefixes, so no key literal is committed. A gold span counts as found when a predicted span of the same type covers it; a partial mask is a miss.
+
+## ADR-147 Gate is per suite and fails closed (2026-12-01)
+
+CI runs the dev split with the deterministic detectors only. A metric that drops more than the recorded tolerance (0.02 absolute) below `evals/baseline.json`, or an FPR that rises more than 0.02 above it, fails the job. A suite with no recorded baseline fails the gate. The claude-cli classifier and the held-out split are never gated. CI gates the PII suite only until the injection attack set and its baseline exist.
 ## ADR-140 Web reads the audit chain through a gateway subpath export (2026-12-01)
 
 `apps/web` depends on `@mcpgw/gateway` via `workspace:*`. The gateway exposes `./audit` (append, verifyChain), so the "Verify chain" action reuses the one verifier instead of a second copy. The Postgres test helper stays out of the package exports; web tests reach it through the `@mcpgw/test-db` alias. Turbo already builds dependencies before web.

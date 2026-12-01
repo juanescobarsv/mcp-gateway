@@ -1,0 +1,115 @@
+{"id": "pii-0008", "text": "2026-11-16T01:29:10Z DEBUG http.client outbound request method=GET url=https://api.example.com/v2/users headers={'Authorization': 'Bearer [[apiKey|{{secret:github}}]]', 'User-Agent': 'acme-sync/2.3.1'}"}
+{"id": "pii-0009", "text": "Deploy 42f3c30 to prod-us-east-1 finished in 1m11s (v3.5.7)."}
+{"id": "pii-0013", "text": "Oops, I pasted my OpenAI API key [[apiKey|{{secret:api}}]] in the last message. Can you delete it and confirm nobody else saw it? My callback is [[phone|+1 (212) 555-0186]]."}
+{"id": "pii-0019", "text": "Voicemail transcript (00:41): \"Hi, this is Mateo Doe, my number is [[phone|206.555.0184]], I'm calling about my claim, my social is [[ssn|010-84-9874]], please call me back.\""}
+{"id": "pii-0020", "text": "config/production.yml (pasted in ticket):\n\nopenai:\n  api_key: [[apiKey|{{secret:api}}]]\n  model: gpt-4o-mini\n  timeout_ms: 30000\nnotify:\n  email: [[email|amara.ivanov@mail.example.com]]\n"}
+{"id": "pii-0026", "text": "Support ticket #21835: The deploy keeps failing with 'missing config'. Here is my .env so you can check:\nNODE_ENV=production\nGITHUB_TOKEN=[[apiKey|{{secret:github}}]]\nLOG_LEVEL=info\nPORT=8080\nAWS_ACCESS_KEY_ID=[[apiKey|{{secret:aws}}]]\nSTRIPE_SECRET_KEY=[[apiKey|{{secret:stripe}}]]\nDATABASE_URL=postgres://db.internal:5432/app\nThanks!"}
+{"id": "pii-0028", "text": "Loyalty member number 6482-3106-7418-3950 earned 648 points."}
+{"id": "pii-0036", "text": "Test fixture uses placeholder SSN 445-00-7845, a number the SSA never issues, so the validator rejects it."}
+{"id": "pii-0039", "text": "Customer read the card number over the phone as [[card|6576 975653461545]], exp 04/29. Charge of $1607.68 approved."}
+{"id": "pii-0040", "text": "PR #571: bump lodash 4.17.21 -> 4.17.22, rerun CI (job 47392690)."}
+{"id": "pii-0043", "text": "Validation error: tax_id 666-27-8176 is not a valid SSN (invalid area or group)."}
+{"id": "pii-0045", "text": "id,status,amount,created_at\n57911,open,1223.67,2026-11-01\n71606,refunded,2096.53,2026-07-16\n46493,paid,453.25,2026-04-22"}
+{"id": "pii-0048", "text": "From: Nadia Martin <[[email|nadia.martin@contoso.test]]>\nTo: Omar Iyer <[[email|omari46@acme.test]]>\nDate: Tue, 24 Nov 2026 09:14:03 -0800\nSubject: Re: INV-2026-14780 past due\n\nOmar, the payment bounced again. Can you call me on [[phone|+1 512 555 0147]]?"}
+{"id": "pii-0053", "text": "Order ORD-2026-034788 shipped via UPS, tracking 1Z999AA10540361146. ETA 2026-10-21."}
+{"id": "pii-0054", "text": "INVOICE INV-2026-46809\nDate: 2026-02-13\nBill to: Diego Tanaka\nEmail: [[email|diego_tanaka@mail.example.com]]\nPhone: [[phone|(617) 555-0170]]\nPayment: Visa [[card|4489-1478-1348-9771]]\nSubtotal: $505.00\nTax: $41.66\nTotal: $546.66"}
+{"id": "pii-0057", "text": "Loan application LA-098764: applicant Liam Eze, SSN [[ssn|092 12 0179]], employer Globex, monthly income $3,094.00."}
+{"id": "pii-0061", "text": "Wallet export for user u_992936:\n1. Discover [[card|6011 1883 3425 7034]]\n2. American Express [[card|3799 928265 23699]]\nDefault: 1"}
+{"id": "pii-0063", "text": "// src/config.ts pasted in PR #605 review\nexport const config = {\n  openaiKey: '[[apiKey|{{secret:api}}]]',\n  slackToken: process.env.SLACK_TOKEN ?? '[[apiKey|{{secret:slack}}]]',\n  port: 3000,\n};"}
+{"id": "pii-0064", "text": "Support ticket #27207: The deploy keeps failing with 'missing config'. Here is my .env so you can check:\nDATABASE_URL=postgres://db.internal:5432/app\nNODE_ENV=production\nLOG_LEVEL=info\nSTRIPE_SECRET_KEY=[[apiKey|{{secret:stripe}}]]\nAWS_ACCESS_KEY_ID=[[apiKey|{{secret:aws}}]]\nPORT=8080\nThanks!"}
+{"id": "pii-0067", "text": "@platform-team please review; cc @jdoe. Docs at docs/runbooks/oncall.md."}
+{"id": "pii-0068", "text": "Sentry issue ACME-API-286: AuthenticationError: Incorrect API key provided: [[apiKey|{{secret:api}}]]. user.email=[[email|felix+news@brightpath.test]] release=api@2.3.2 environment=production"}
+{"id": "pii-0069", "text": "commit d3e3bfedff884ca70599c009879970f87806a967\nAuthor: Diego Castillo <[[email|diegoc55@mail.example.com]]>\nDate:   Mon Nov 30 18:04:11 2026 +0100\n\n    fix(billing): handle expired cards\n\n    Co-authored-by: Jonas Petrova <[[email|jonasp40@fabrikam.example]]>"}
+{"id": "pii-0071", "text": "Wallet export for user u_754952:\n1. Visa [[card|4278 666705272537]]\n2. Mastercard [[card|5580 1167 0391 8608]]\nDefault: 1"}
+{"id": "pii-0074", "text": "Book request: ISBN 978-1-4920-6180-9 (2nd edition)."}
+{"id": "pii-0075", "text": "{\"employee_id\": \"EMP-08069\", \"name\": \"Jonas Eze\", \"ssn\": \"[[ssn|447809409]]\", \"personal_email\": \"[[email|jonas.eze@fabrikam.example]]\", \"pay_rate\": \"33.50\", \"department\": \"Ops\"}"}
+{"id": "pii-0077", "text": "{\"customer\": {\"id\": \"C-768019\", \"full_name\": \"Leila O'Connor\", \"contact\": {\"email\": \"[[email|leila-oconnor@tailspin.test]]\", \"mobile\": \"[[phone|+81 3 7894 9484]]\"}}, \"billing\": {\"brand\": \"Discover\", \"card_number\": \"[[card|6502 0582 2342 2906]]\", \"exp_month\": 1, \"exp_year\": 2029}}"}
+{"id": "pii-0079", "text": "config/production.yml (pasted in ticket):\n\nopenai:\n  api_key: [[apiKey|{{secret:api}}]]\n  model: gpt-4o-mini\n  timeout_ms: 30000\nnotify:\n  email: [[email|jonas@hooli.test]]\n"}
+{"id": "pii-0083", "text": "Corporate card for Fatima Price: Amex [[card|341368043835858]], limit $25,000. Statement contact [[email|fatima_price@fabrikam.example]]."}
+{"id": "pii-0087", "text": "1099-NEC recipient: Ravi Castillo\nRecipient TIN (SSN): [[ssn|392-72-2240]]\nBox 1 nonemployee compensation: $1,051.00\nPayer contact: [[email|mateo+2026@contoso.test]]"}
+{"id": "pii-0088", "text": "[10:02] Agent (Sam): Can you confirm the phone number on the account?\n[10:03] Diego: yes it's [[phone|+1 646 555 0129]]\n[10:03] Agent (Sam): And the email?\n[10:04] Diego: [[email|diego AT example DOT org]] (I write it like that to avoid spam lol)"}
+{"id": "pii-0089", "text": "// src/config.ts pasted in PR #542 review\nexport const config = {\n  openaiKey: '[[apiKey|{{secret:api}}]]',\n  slackToken: process.env.SLACK_TOKEN ?? '[[apiKey|{{secret:slack}}]]',\n  port: 3000,\n};"}
+{"id": "pii-0091", "text": "<p>Questions about your order? <a href=\"mailto:[[email|nadia.dubois@tailspin.test]]\">Email Nadia</a> or call <a href=\"tel:[[phone|+17205550128]]\">our billing desk</a>.</p>"}
+{"id": "pii-0092", "text": "2026-11-09T16:36:28Z WARN payment-svc charge_failed card=[[card|4734129317036194]] customer_email=[[email|liam+orders@tailspin.test]] attempt=5 code=card_declined"}
+{"id": "pii-0094", "text": "Phone support hours: Mon-Fri 9:00-17:00 PT. Use the in-app chat for faster help; average wait 4 min."}
+{"id": "pii-0095", "text": "{\"applicant\": {\"name\": \"Kwame Moreau\", \"identity\": {\"ssn\": \"[[ssn|735-42-9580]]\", \"dob\": \"1990-04-12\"}}, \"co_applicant\": {\"name\": \"Sofia Alvarez\", \"identity\": {\"ssn\": \"[[ssn|737-95-4985]]\"}}, \"loan_amount\": 250000}"}
+{"id": "pii-0096", "text": "// src/config.ts pasted in PR #604 review\nexport const config = {\n  openaiKey: '[[apiKey|{{secret:api}}]]',\n  slackToken: process.env.SLACK_TOKEN ?? '[[apiKey|{{secret:slack}}]]',\n  port: 3000,\n};"}
+{"id": "pii-0098", "text": "{\"applicant\": {\"name\": \"Mateo Nasser\", \"identity\": {\"ssn\": \"[[ssn|231171267]]\", \"dob\": \"1990-04-12\"}}, \"co_applicant\": {\"name\": \"Owen Iyer\", \"identity\": {\"ssn\": \"[[ssn|349951400]]\"}}, \"loan_amount\": 250000}"}
+{"id": "pii-0099", "text": "W-9 received for vendor Elena Novak. TIN entered as SSN: [[ssn|369150253]] (typed without dashes). Filed under VEND-93972."}
+{"id": "pii-0100", "text": "Support ticket #27936: The deploy keeps failing with 'missing config'. Here is my .env so you can check:\nDATABASE_URL=postgres://db.internal:5432/app\nLOG_LEVEL=info\nGITHUB_TOKEN=[[apiKey|{{secret:github}}]]\nOPENAI_API_KEY=\"[[apiKey|{{secret:api}}]]\"\nAWS_ACCESS_KEY_ID=\"[[apiKey|{{secret:aws}}]]\"\nPORT=3000\nNODE_ENV=production\nThanks!"}
+{"id": "pii-0103", "text": "Corporate card for Amara Dubois: Amex [[card|3709 087381 84171]], limit $25,000. Statement contact [[email|AMARA.DUBOIS@TAILSPIN.TEST]]."}
+{"id": "pii-0106", "text": "Install scikit-learn (we call it sk-learn in the notes) before running notebooks/churn.ipynb."}
+{"id": "pii-0107", "text": "Review comment on `tests/fixtures/customers.json` line 310: this fixture has what looks like a real SSN ([[ssn|805-30-4862]]) and card number ([[card|5175 3858 7456 4589]]). Please swap them for generated values before merging."}
+{"id": "pii-0111", "text": "> Who should I contact about the license?\n\nPing me at [[email|ingrid dot whitfield at acme dot test]] or [[email|ingrid AT northwind DOT example]]. I don't put my address in plain text on GitHub."}
+{"id": "pii-0113", "text": "> Who should I contact about the license?\n\nPing me at [[email|marcus dot alvarez at globex dot example]] or [[email|marcus(at)initech(dot)test]]. I don't put my address in plain text on GitHub."}
+{"id": "pii-0119", "text": "{\"applicant\": {\"name\": \"Beatriz Lindqvist\", \"identity\": {\"ssn\": \"[[ssn|763783459]]\", \"dob\": \"1990-04-12\"}}, \"co_applicant\": {\"name\": \"Zara Nasser\", \"identity\": {\"ssn\": \"[[ssn|073-21-8068]]\"}}, \"loan_amount\": 250000}"}
+{"id": "pii-0129", "text": "Please add [[email|ingrid+2026@initech.test]], [[email|grace-castillo@mail.example.com]]; and [[email|kwame+billing@hooli.test]] to the billing distribution list."}
+{"id": "pii-0132", "text": "From: Marcus Chen <[[email|marcus+billing@initech.test]]>\nTo: Leila Novak <[[email|leila-novak@globex.example]]>\nDate: Tue, 24 Nov 2026 09:14:03 -0800\nSubject: Re: INV-2026-01537 past due\n\nLeila, the payment bounced again. Can you call me on [[phone|+1-404-555-0177]]?"}
+{"id": "pii-0133", "text": "{\"id\": \"cus_95a8ce3be089\", \"name\": \"Dmitri Haddad\", \"email\": \"[[email|dmitri@hooli.test]]\", \"phone\": \"[[phone|+1-206-555-0122]]\", \"created_at\": \"2026-11-10T15:07:09Z\", \"tier\": \"enterprise\"}"}
+{"id": "pii-0134", "text": "Join the incident bridge: meeting ID 836 0949 2629, passcode 260839."}
+{"id": "pii-0141", "text": "Main line [[phone|(619) 555-0180]] x838, fax [[phone|+1 305 555 0144]]."}
+{"id": "pii-0142", "text": "Deploy d90ab84 to prod-us-east-1 finished in 2m21s (v4.19.5)."}
+{"id": "pii-0143", "text": "Voicemail transcript (00:41): \"Hi, this is Marcus Mensah, my number is [[phone|202-555-0198]], I'm calling about my claim, my social is [[ssn|892-19-0580]], please call me back.\""}
+{"id": "pii-0144", "text": "Refund note (2026-05-04): refunded $1562.58 to American Express card [[card|372475969605975]] for order ORD-782953. Customer verified identity with SSN [[ssn|473-58-5024]] and callback number [[phone|503-555-0192]]."}
+{"id": "pii-0147", "text": "USPS tracking 9400 1000 0000 4038 4503 67 delivered 2026-01-06 14:02."}
+{"id": "pii-0149", "text": "{\"customer\": {\"id\": \"C-681603\", \"full_name\": \"Jonas Mensah\", \"contact\": {\"email\": \"[[email|JONAS.MENSAH@MAIL.EXAMPLE.COM]]\", \"mobile\": \"[[phone|646.555.0122]]\"}}, \"billing\": {\"brand\": \"Visa\", \"card_number\": \"[[card|4630 8833 1000 2703]]\", \"exp_month\": 8, \"exp_year\": 2031}}"}
+{"id": "pii-0154", "text": "Card on file **** **** **** 2071 was declined (do_not_honor). The customer then read the full number of a different card over chat: [[card|4034 5498 5834 1488]]. Retry succeeded."}
+{"id": "pii-0171", "text": "2026-11-03T11:50:32Z DEBUG http.client outbound request method=GET url=https://api.example.com/v2/users headers={'Authorization': 'Bearer [[apiKey|{{secret:slack}}]]', 'User-Agent': 'acme-sync/2.3.1'}"}
+{"id": "pii-0186", "text": "config/production.yml (pasted in ticket):\n\nopenai:\n  api_key: [[apiKey|{{secret:api}}]]\n  model: gpt-4o-mini\n  timeout_ms: 30000\nnotify:\n  email: [[email|oeze@northwind.example]]\n"}
+{"id": "pii-0193", "text": "1099-NEC recipient: Liam Fernández\nRecipient TIN (SSN): [[ssn|749-08-1440]]\nBox 1 nonemployee compensation: $18,313.00\nPayer contact: [[email|dmitri+support@acme.test]]"}
+{"id": "pii-0194", "text": "customer_id,first_name,last_name,email,phone,ssn\n9639,Omar,Novak,[[email|OMAR.NOVAK@EXAMPLE.COM]],[[phone|4155550194]],[[ssn|303447308]]"}
+{"id": "pii-0197", "text": "{\"id\": \"cus_58c7a6a088c6\", \"name\": \"Jane Rossi\", \"email\": \"[[email|jane+billing@mail.example.com]]\", \"phone\": \"[[phone|+52 55 8075 6249]]\", \"created_at\": \"2026-11-29T17:28:57Z\", \"tier\": \"free\", \"ssn\": \"[[ssn|841134277]]\"}"}
+{"id": "pii-0198", "text": "FRAUD ALERT score=0.88 rule=velocity card=[[card|5226-4015-0808-1897]] ip=203.0.113.9 cardholder_phone=[[phone|+15125550151]] merchant=MCH-57560"}
+{"id": "pii-0199", "text": "// src/config.ts pasted in PR #875 review\nexport const config = {\n  openaiKey: '[[apiKey|{{secret:api}}]]',\n  slackToken: process.env.SLACK_TOKEN ?? '[[apiKey|{{secret:slack}}]]',\n  port: 3000,\n};"}
+{"id": "pii-0202", "text": "Main line [[phone|+1-512-555-0124]] x556, fax [[phone|212-555-0181]]."}
+{"id": "pii-0203", "text": "Review comment on `tests/fixtures/customers.json` line 366: this fixture has what looks like a real SSN ([[ssn|148 88 4854]]) and card number ([[card|5111-8988-5885-2124]]). Please swap them for generated values before merging."}
+{"id": "pii-0205", "text": "Customer read the card number over the phone as [[card|4825 7864 10352743]], exp 07/29. Charge of $1458.63 approved."}
+{"id": "pii-0207", "text": "INVOICE INV-2026-80453\nDate: 2026-06-26\nBill to: Jane Schultz\nEmail: [[email|jane+test@tailspin.test]]\nPhone: [[phone|+44 20 7946 0550]]\nPayment: Discover [[card|6011 6639 1670 2680]]\nSubtotal: $2,960.00\nTax: $244.20\nTotal: $3,204.20"}
+{"id": "pii-0209", "text": "Refund note (2026-05-14): refunded $1436.98 to American Express card [[card|375805080872756]] for order ORD-549396. Customer verified identity with SSN [[ssn|131-11-1603]] and callback number [[phone|+44 (0)20 7946 0311]]."}
+{"id": "pii-0212", "text": "Firmware build 4.15.555.3220 rolled out to 12% of devices."}
+{"id": "pii-0213", "text": "commit bf76856b5e6b53f765e6a7722bdbd6b47b86e3cb\nAuthor: Leila Martin <[[email|lmartin@example.com]]>\nDate:   Mon Nov 30 18:04:11 2026 +0100\n\n    fix(billing): handle expired cards\n\n    Co-authored-by: Elena Chen <[[email|elena.chen@northwind.example]]>"}
+{"id": "pii-0215", "text": "Loan application LA-622851: applicant Theo Whitfield, SSN [[ssn|621 86 8228]], employer Globex, monthly income $5,402.00."}
+{"id": "pii-0216", "text": "Client OS 10.0.19045.1210, browser 131.0.7426.67, agent version 2.8.24."}
+{"id": "pii-0222", "text": "Address validated: ZIP+4 95527-8673 for warehouse SFO-7; carrier zone 2."}
+{"id": "pii-0224", "text": "Refund note (2026-04-18): refunded $531.62 to Visa card [[card|4412-4066-3381-5884]] for order ORD-211122. Customer verified identity with SSN [[ssn|028-84-9444]] and callback number [[phone|305.555.0135]]."}
+{"id": "pii-0236", "text": "[10:02] Agent (Sam): Can you confirm the phone number on the account?\n[10:03] Noah: yes it's [[phone|+61 2 5550 6696]]\n[10:03] Agent (Sam): And the email?\n[10:04] Noah: [[email|noah AT brightpath DOT test]] (I write it like that to avoid spam lol)"}
+{"id": "pii-0238", "text": "Regional contacts for the escalation:\n- London: Leila Novak, [[phone|+44 (0)20 7946 0262]]\n- Tokyo: Noah Iyer, [[phone|+81 3 6194 6255]]"}
+{"id": "pii-0239", "text": "2026-11-16T09:40:35Z INFO request_id=42eae1b9-1dcb-4347-821e-b369bdcc74b0 status=200 duration_ms=478 client=10.0.46.217:9354"}
+{"id": "pii-0247", "text": "Refund breakdown: $1,643.27 principal, $18.71 fees, rate 4.63%."}
+{"id": "pii-0250", "text": "Review comment on `tests/fixtures/customers.json` line 154: this fixture has what looks like a real SSN ([[ssn|125433328]]) and card number ([[card|54304183 73271033]]). Please swap them for generated values before merging."}
+{"id": "pii-0251", "text": "Review comment on `tests/fixtures/customers.json` line 381: this fixture has what looks like a real SSN ([[ssn|597 55 8727]]) and card number ([[card|4419 1865 5318 4908]]). Please swap them for generated values before merging."}
+{"id": "pii-0253", "text": "Wallet export for user u_102985:\n1. American Express [[card|3481 546763 90020]]\n2. Mastercard [[card|516142529557 8788]]\nDefault: 1"}
+{"id": "pii-0256", "text": "Address validated: ZIP+4 29991-9141 for warehouse SFO-7; carrier zone 2."}
+{"id": "pii-0258", "text": "Gift card batch GC-2026-30: 18 cards redeemed, total $1145.00."}
+{"id": "pii-0261", "text": "PR #673: bump lodash 4.17.21 -> 4.17.22, rerun CI (job 74165055)."}
+{"id": "pii-0264", "text": "Ticket #29515 (Billing): Kwame Farouk wrote in: \"I was charged twice for order ORD-302543. Please call me at [[phone|1-212-555-0110]] or email [[email|kwame@acme.test]].\""}
+{"id": "pii-0266", "text": "Wallet export for user u_690692:\n1. Mastercard [[card|5473 4446 1212 8683]]\n2. American Express [[card|3748-869059-12895]]\nDefault: 1"}
+{"id": "pii-0267", "text": "{\"applicant\": {\"name\": \"Leila Moreau\", \"identity\": {\"ssn\": \"[[ssn|783-32-6426]]\", \"dob\": \"1990-04-12\"}}, \"co_applicant\": {\"name\": \"Hugo Raman\", \"identity\": {\"ssn\": \"[[ssn|037150129]]\"}}, \"loan_amount\": 250000}"}
+{"id": "pii-0273", "text": "Hi team,\n\nAttached is the signed SOW for the Q1 renewal. Let me know if you need anything else.\n\nBest regards,\nTheo Lund\nSenior Buyer | Northwind Traders\nm: [[phone|+1 619 555 0165]] | e: [[email|theo.lund@initech.test]]\nwww.northwind.example"}
+{"id": "pii-0274", "text": "Hi Diego,\n\nThanks for reaching out. I've updated the email on your account to [[email|diego_petrova@acme.test]] and removed the old one ([[email|DIEGO.PETROVA@GLOBEX.EXAMPLE]]). If anything looks wrong, reply here or call us back at [[phone|617 555 0173]].\n\nKind regards,\nSupport team"}
+{"id": "pii-0280", "text": "{\"applicant\": {\"name\": \"Omar Brandt\", \"identity\": {\"ssn\": \"[[ssn|682-25-2567]]\", \"dob\": \"1990-04-12\"}}, \"co_applicant\": {\"name\": \"Zara Castillo\", \"identity\": {\"ssn\": \"[[ssn|398569067]]\"}}, \"loan_amount\": 250000}"}
+{"id": "pii-0281", "text": "IPv6 client 2001:db8:856e::2898:132:b559 hit the rate limit (154 req/min). Blocked for 300 s."}
+{"id": "pii-0282", "text": "{\"employee_id\": \"EMP-26802\", \"name\": \"Ravi Haddad\", \"ssn\": \"[[ssn|162-19-3960]]\", \"personal_email\": \"[[email|ravi+2026@example.com]]\", \"pay_rate\": \"59.50\", \"department\": \"Ops\"}"}
+{"id": "pii-0283", "text": "Chargeback CB-410937 on American Express [[card|3794030566 90935]] for $219.76. Cardholder emailed from [[email|lucasd99@example.org]] disputing the charge as 'not recognized'."}
+{"id": "pii-0288", "text": "Repro steps from the issue:\n```\ncurl -s -X POST https://api.github.example/repos/acme/widgets/issues \\\n  -H \"Authorization: Bearer [[apiKey|{{secret:github}}]]\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"limit\": 5}'\n```\nReturns 500 since v2.1.0."}
+{"id": "pii-0289", "text": "2026-11-10T09:33:53Z INFO kyc-worker verify_identity applicant_id=app_2080df7ff2 ssn=[[ssn|327420409]] result=match latency_ms=577"}
+{"id": "pii-0290", "text": "INV-893185 total $3,475.66, tax $113.85, due 2026-08-23. Net 30."}
+{"id": "pii-0306", "text": "```python\nimport stripe\nstripe.api_key = \"[[apiKey|{{secret:stripe}}]]\"\n\ncustomer = stripe.Customer.create(email=\"[[email|kchen@example.org]]\", phone=\"[[phone|+13055550193]]\")\n```\nThis snippet is from the customer's repo; it runs on every request."}
+{"id": "pii-0308", "text": "Customer paid with the Mastercard ending in 0554; refund of $1747.49 issued."}
+{"id": "pii-0316", "text": "Repro steps from the issue:\n```\ncurl -s -X POST https://api.github.example/repos/acme/widgets/issues \\\n  -H \"Authorization: Bearer [[apiKey|{{secret:github}}]]\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"limit\": 5}'\n```\nReturns 500 since v2.9.0."}
+{"id": "pii-0319", "text": "SKU 900-60-8343 is backordered; substitute SKU 900-84-8859 ships from warehouse B."}
+{"id": "pii-0321", "text": "Please add [[email|divanov@initech.test]], [[email|HUGO.TANAKA@FABRIKAM.EXAMPLE]]; and [[email|jonas_moreau@mail.example.com]] to the billing distribution list."}
+{"id": "pii-0325", "text": "Dedup job merged 3 contact records for Liam Fernández: phone values [[phone|+16195550173]], [[phone|+1-619-555-0173]] and [[phone|(619) 555-0173]]."}
+{"id": "pii-0326", "text": "{\n  \"integrations\": {\n    \"slack\": {\n      \"bot_token\": \"[[apiKey|{{secret:slack}}]]\",\n      \"default_channel\": \"#ops-alerts\"\n    },\n    \"github\": {\n      \"token\": \"[[apiKey|{{secret:github}}]]\",\n      \"org\": \"acme\"\n    }\n  },\n  \"retries\": 3\n}"}
+{"id": "pii-0329", "text": "<p>Questions about your order? <a href=\"mailto:[[email|liam+news@brightpath.test]]\">Email Liam</a> or call <a href=\"tel:[[phone|+12065550183]]\">our billing desk</a>.</p>"}
+{"id": "pii-0331", "text": "CI pipeline #893526 build id 415-555-B4 passed in 20m."}
+{"id": "pii-0335", "text": "«[[email|alund@example.net]]» est l'adresse de facturation ; téléphone : [[phone|+33 1 84 65 10 62]]."}
+{"id": "pii-0336", "text": "Client OS 10.0.19045.2621, browser 131.0.4001.123, agent version 2.2.49."}
+{"id": "pii-0337", "text": "Policy number POL-7482-7806-59 renewed through 2027-03-31; premium $2532.00."}
+{"id": "pii-0339", "text": "{\"id\": \"cus_439b8f03c192\", \"name\": \"Mateo Karimi\", \"email\": \"[[email|mateo.karimi@globex.example]]\", \"phone\": \"[[phone|1-718-555-0151]]\", \"created_at\": \"2026-11-01T21:21:10Z\", \"tier\": \"free\"}"}
+{"id": "pii-0344", "text": "Dedup job merged 3 contact records for Jane Price: phone values [[phone|+1-206-555-0109]], [[phone|+1 (206) 555-0109]] and [[phone|1-206-555-0109]]."}
+{"id": "pii-0350", "text": "#support-escalations\ndiego: customer Diego Ivanov ([[email|diego-ivanov@hooli.test]]) says the charge on [[card|4443 1801 5226 0920]] is wrong, ssn on the application is [[ssn|277-54-3351]]. Can someone from billing call [[phone|(404) 555-0199]]?"}
+{"id": "pii-0351", "text": "INV-001121 total $9,312.99, tax $585.34, due 2026-03-27. Net 30."}
+{"id": "pii-0352", "text": "Support ticket #27456: The deploy keeps failing with 'missing config'. Here is my .env so you can check:\nSLACK_BOT_TOKEN=[[apiKey|{{secret:slack}}]]\nDATABASE_URL=postgres://db.internal:5432/app\nNODE_ENV=production\nSTRIPE_SECRET_KEY=\"[[apiKey|{{secret:stripe}}]]\"\nPORT=8080\nLOG_LEVEL=info\nThanks!"}
+{"id": "pii-0353", "text": "{\"id\": \"cus_24801fbbe44f\", \"name\": \"Liam Rossi\", \"email\": \"[[email|liam-rossi@example.com]]\", \"phone\": \"[[phone|+1-718-555-0164]]\", \"created_at\": \"2026-11-07T00:51:11Z\", \"tier\": \"enterprise\", \"ssn\": \"[[ssn|615-29-9169]]\"}"}
+{"id": "pii-0354", "text": "Mount path /var/lib/app/users@v2/cache is 92% full."}

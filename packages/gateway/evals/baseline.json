@@ -1,0 +1,10 @@
+{
+  "tolerance": 0.02,
+  "pii": {
+    "email": { "precision": 1, "recall": 0.9355 },
+    "phone": { "precision": 1, "recall": 0.6786 },
+    "ssn": { "precision": 1, "recall": 0.7761 },
+    "card": { "precision": 1, "recall": 1 },
+    "apiKey": { "precision": 1, "recall": 1 }
+  }
+}

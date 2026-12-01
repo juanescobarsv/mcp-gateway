@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { DbEnvSchema, createDb, readEnv } from "@mcpgw/shared";
 import { verifyChain, type AuditRef } from "./audit/chain.js";
+import { evalCommand } from "./evals/run.js";
 
 const AnchorArg = z
   .string()
@@ -46,6 +47,16 @@ export async function main(
       return 3;
     }
   }
-  console.error("usage: mcpgw verify [--anchor <seq>:<hash>]");
+  if (command === "eval") {
+    try {
+      return await evalCommand(rest, write);
+    } catch (error) {
+      write(`error: ${error instanceof Error ? error.message : "unknown"}`);
+      return 2;
+    }
+  }
+  console.error(
+    "usage: mcpgw verify [--anchor <seq>:<hash>] | mcpgw eval --suite pii|injection --split dev|heldout [--classifier claude-cli]",
+  );
   return 2;
 }

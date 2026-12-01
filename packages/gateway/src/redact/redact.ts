@@ -8,7 +8,7 @@ export interface RedactionResult {
   fingerprint: string;
 }
 
-function resolveOverlaps(spans: Span[]): Span[] {
+export function resolveOverlaps(spans: Span[]): Span[] {
   const byLength = [...spans].sort(
     (a, b) => b.end - b.start - (a.end - a.start) || a.start - b.start,
   );

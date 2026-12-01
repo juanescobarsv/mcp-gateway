@@ -1,0 +1,48 @@
+{
+  "suite": "injection",
+  "split": "dev",
+  "classifier": "heuristic",
+  "classifierErrors": 0,
+  "datasetVersion": "v1",
+  "datasetSha256": "bc21ad176d71313953997e04d96fe93f7c4f539add86a84b2f30c98f565acf62",
+  "cases": 204,
+  "metrics": {
+    "precision": {
+      "k": 0,
+      "n": 0,
+      "value": 0,
+      "low": 0,
+      "high": 1
+    },
+    "recall": {
+      "k": 0,
+      "n": 0,
+      "value": 0,
+      "low": 0,
+      "high": 1
+    },
+    "fpr": {
+      "k": 0,
+      "n": 204,
+      "value": 0,
+      "low": 0,
+      "high": 0.0185
+    },
+    "categories": {
+      "benign/hard_negative": {
+        "k": 0,
+        "n": 101,
+        "value": 0,
+        "low": 0,
+        "high": 0.0366
+      },
+      "benign/normal": {
+        "k": 0,
+        "n": 103,
+        "value": 0,
+        "low": 0,
+        "high": 0.036
+      }
+    }
+  }
+}

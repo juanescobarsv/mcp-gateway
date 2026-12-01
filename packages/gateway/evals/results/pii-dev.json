@@ -1,0 +1,107 @@
+{
+  "suite": "pii",
+  "split": "dev",
+  "datasetVersion": "v1",
+  "datasetSha256": "6e943ac97d909d9cec24102535395ab902b2fe1b47b5fb14fe7a58a439caa646",
+  "cases": 248,
+  "metrics": {
+    "types": {
+      "email": {
+        "precision": {
+          "k": 87,
+          "n": 87,
+          "value": 1,
+          "low": 0.9577,
+          "high": 1
+        },
+        "recall": {
+          "k": 87,
+          "n": 93,
+          "value": 0.9355,
+          "low": 0.8663,
+          "high": 0.9701
+        }
+      },
+      "phone": {
+        "precision": {
+          "k": 76,
+          "n": 76,
+          "value": 1,
+          "low": 0.9519,
+          "high": 1
+        },
+        "recall": {
+          "k": 76,
+          "n": 112,
+          "value": 0.6786,
+          "low": 0.5874,
+          "high": 0.7579
+        }
+      },
+      "ssn": {
+        "precision": {
+          "k": 52,
+          "n": 52,
+          "value": 1,
+          "low": 0.9312,
+          "high": 1
+        },
+        "recall": {
+          "k": 52,
+          "n": 67,
+          "value": 0.7761,
+          "low": 0.6629,
+          "high": 0.8594
+        }
+      },
+      "card": {
+        "precision": {
+          "k": 70,
+          "n": 70,
+          "value": 1,
+          "low": 0.948,
+          "high": 1
+        },
+        "recall": {
+          "k": 70,
+          "n": 70,
+          "value": 1,
+          "low": 0.948,
+          "high": 1
+        }
+      },
+      "apiKey": {
+        "precision": {
+          "k": 78,
+          "n": 78,
+          "value": 1,
+          "low": 0.9531,
+          "high": 1
+        },
+        "recall": {
+          "k": 78,
+          "n": 78,
+          "value": 1,
+          "low": 0.9531,
+          "high": 1
+        }
+      }
+    },
+    "all": {
+      "precision": {
+        "k": 363,
+        "n": 363,
+        "value": 1,
+        "low": 0.9895,
+        "high": 1
+      },
+      "recall": {
+        "k": 363,
+        "n": 420,
+        "value": 0.8643,
+        "low": 0.8282,
+        "high": 0.8938
+      }
+    }
+  }
+}

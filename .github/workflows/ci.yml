@@ -37,3 +37,13 @@ jobs:
       - run: pnpm lint
       - run: pnpm test
       - run: pnpm build
+  evals:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: lts/*, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm turbo run build --filter=@mcpgw/gateway
+      - run: node packages/gateway/dist/bin.js eval --suite pii --split dev
