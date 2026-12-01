@@ -35,6 +35,14 @@ for (const scheme of ["light", "dark"] as const) {
       await expect(page.getByRole("heading", { name: "Redacted output" })).toBeVisible();
       await page.screenshot({ path: `${dir}redaction-${status.toLowerCase()}-${scheme}.png` });
     }
+    for (const [path, heading] of [
+      ["/approvals", "Approvals"],
+      ["/policies", "Policies"],
+    ] as const) {
+      await page.goto(path);
+      await expect(page.getByRole("heading", { name: heading, level: 1 })).toBeVisible();
+      await page.screenshot({ path: `${dir}${heading.toLowerCase()}-${scheme}.png` });
+    }
     await page.goto("/audit");
     await expect(page.getByRole("button", { name: "Verify chain" })).toBeVisible();
     await page.screenshot({ path: `${dir}audit-${scheme}.png` });

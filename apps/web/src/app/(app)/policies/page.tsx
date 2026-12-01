@@ -1,9 +1,15 @@
-import { StubPage } from "@/components/stub-page";
+import { Suspense } from "react";
+import { PoliciesLoader } from "@/components/policies/loaders";
+import { PageBody, PageHeader } from "@/components/ui/page-header";
+import { Skeleton } from "@/components/ui/skeleton";
 
 export default function PoliciesPage() {
   return (
-    <StubPage title="Policies" meta="Per-role tool policy" empty="No policy loaded">
-      The active policy version and its rules show here.
-    </StubPage>
+    <PageBody>
+      <PageHeader title="Policies" meta="Per-role tool policy" />
+      <Suspense fallback={<Skeleton label="Loading policy" className="h-48" />}>
+        <PoliciesLoader />
+      </Suspense>
+    </PageBody>
   );
 }

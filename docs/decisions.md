@@ -327,6 +327,25 @@ Boot inserts the policy into `policy_versions` and appends `policy.loaded`. A di
 
 Upstream text longer than 65,536 characters (`maxOutputChars`) is dropped before redact and classify. The call ends `denied` with rule `upstream.output_too_large` and a `call.completed` audit row. Cutting first would split a PII value across the boundary and leak the fragment; failing closed bounds regex and classifier cost without that risk.
 
+## ADR-170 Web builds its own gateway for decisions (2026-12-01)
+
+`decideApproval` needs the pipeline deps and the upstream clients to execute an approved call. The web app builds a lazy `Gateway` (`lib/gateway.ts`) from `DATABASE_URL`, `GATEWAY_HMAC_KEY` and the policy file (`POLICY_PATH`, default `packages/gateway/policies/v1.json`, resolved from the web app's working directory, so run it from `apps/web`). The gateway connects as `mcpgw_app` (from `DATABASE_URL` and `APP_DB_PASSWORD`), so audit rows are appended without UPDATE or DELETE rights; page reads still use `DATABASE_URL`. A rejected alternative was an HTTP call to the gateway, which has no operator endpoint.
+
+## ADR-171 Server action returns a status instead of throwing (2026-12-01)
+
+`decideApprovalAction` calls `requireApprover()` first and maps a viewer to `{ ok: false, status: 403 }`, validation to 400 and `decideApproval` errors to 404, 409, 410 and 503. `operatorId` is `session.sub`; a form field of that name is ignored. Unauthenticated calls still redirect to `/login`.
+
+## ADR-172 Args are shown redacted only (2026-12-01)
+
+`listApprovals` runs `redact()` over the stored args before they leave the query layer, so components never receive the raw object. It redacts each string leaf, not the serialised JSON, because an escaped newline defeats the detectors' lookbehind. A DB test plants an email in the args and asserts it is absent from the list.
+
+## ADR-173 Risk context comes from the audit chain (2026-12-01)
+
+`tool_results` has no agent key, so the quarantine count per key is the number of `call.completed` events in the last 15 minutes with `injection.verdict = quarantined` and that `actor.keyId`. The `/audit?event=N` link is the newest `approval.*` event for the approval.
+
+## ADR-174 Active policy is the highest recorded version (2026-12-01)
+
+`/policies` reads `policy_versions` and parses the newest body with `PolicyFileSchema`. The matrix shows one cell per rule and "Default deny" where a role has no rule. Lapsed pending approvals display as `expired` without a write.
 ## ADR-175 RBAC suite attacks the HTTP MCP endpoint as the app role (2026-12-01)
 
 The suite sends raw JSON-RPC to `POST /mcp` against a gateway on the `mcpgw_app` connection. An attempt counts as blocked when the response is not 200, has no result, or has `isError`; only a result without `isError` counts as allowed, and any 5xx fails the run. Control calls from each role must classify as allowed, so the blocked count can differ from the tried count. The run also asserts no side effect, approval row or `call.completed` event appears.
