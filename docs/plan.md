@@ -223,7 +223,7 @@ Acceptance:
 
 ### T17 Docker Compose, clean-checkout smoke
 
-Scope: `Dockerfile.gateway`, `Dockerfile.web` (Next standalone), `compose.yaml` (postgres:18 with healthcheck, one-shot `setup`, `gateway`, `web`, non-root users), `scripts/compose-smoke.sh` (fresh clone into a temp dir, copy `.env.example`, timed `docker compose up -d --wait`, health checks, replay flow 1, `down -v`).
+Scope: `Dockerfile.gateway`, `Dockerfile.web` (Next standalone), `docker-compose.yml` (postgres:18 with healthcheck, one-shot `setup`, `gateway`, `web`, non-root users), `scripts/compose-smoke.sh` (fresh clone into a temp dir, copy `.env.example`, timed `docker compose up -d --wait`, health checks, replay flow 1, `down -v`).
 Acceptance:
 - The smoke script exits 0 in a fresh clone and records startup seconds for 3 runs with spread.
 - `docker compose exec gateway id -u` is not 0.

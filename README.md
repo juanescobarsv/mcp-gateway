@@ -4,7 +4,9 @@
 >
 > The admin UI is deployed to Vercel production at `mcp-gateway-kappa.vercel.app` with Deployment Protection on for all deployments (Vercel Authentication). Anonymous requests are redirected to Vercel login, so there is no public demo link. v1.0.0 was deployed from commit a19f00f.
 
-![Live calls feed, dark theme](docs/screenshots/calls-dark.png)
+![Demo GIF, 9 seconds: operator sign-in, live calls feed, approval queue, quarantined tool result, audit browser and policies page of the MCP Gateway admin](docs/demo.gif)
+
+Demo GIF: built from the committed screenshots of the production build (`pnpm demo:gif`), not a screen recording. Static fallback: [live calls feed, dark theme](docs/screenshots/calls-dark.png).
 
 ## At a glance
 
@@ -35,7 +37,31 @@ Agents that call internal tools need a control point. Putting policy in each too
 
 ## Architecture
 
-The system diagram and the call pipeline are in [docs/architecture.md](docs/architecture.md). In short: an agent calls `POST /mcp` with a bearer key that maps to a role. The pipeline runs policy, rate limit and approval, calls the upstream, then redacts and scores the output before it returns. Every step appends to the audit chain in Postgres 18.
+```mermaid
+flowchart LR
+  Agent["agent<br/>bearer key -> role"] -->|"tools/call"| SRV["MCP server<br/>Streamable HTTP"]
+  SRV --> PIPE["call pipeline"]
+  PIPE --> POL["policy engine<br/>default deny"]
+  PIPE --> RL["rate limit"]
+  PIPE -- needs_approval --> APR["approval service"]
+  PIPE -- allow --> UP["upstream tools<br/>local fakes"]
+  UP -- raw output --> RED["PII redactor"] --> FW["injection firewall"] -- "wrapped or quarantined" --> SRV
+  PIPE --> AUD["audit writer<br/>hash chain"]
+  APR --> AUD
+  AUD --> PG[("Postgres 18<br/>app role: no UPDATE or DELETE on audit")]
+  UI["Next.js admin<br/>calls, approvals, policies, audit, redactions"] -->|"reads, decideApproval, verifyChain"| PG
+  UI --> APR
+```
+
+The full system diagram and the call pipeline are in [docs/architecture.md](docs/architecture.md). An agent calls `POST /mcp` with a bearer key that maps to a role. The pipeline runs policy, rate limit and approval, calls the upstream, then redacts and scores the output before it returns. Every step appends to the audit chain in Postgres 18.
+
+## Key decisions: why X over Y
+
+- Default-deny JSON policy files with a stable sha over per-tool checks, so one reviewed file decides who may call what ([ADR-010](docs/decisions.md)).
+- Deterministic heuristics over a model classifier for the injection firewall, so results are repeatable and a claude-cli classifier stays optional and measured ([ADR-015](docs/decisions.md)).
+- An audit log with no content, only counts and HMAC fingerprints, over storing redacted text, so the log cannot leak what it records ([ADR-008](docs/decisions.md)).
+- One Postgres with advisory locks over Redis or a queue, so rate limits, approvals and the audit chain share one transactional store ([ADR-002](docs/decisions.md), [ADR-011](docs/decisions.md)).
+- A database role that cannot UPDATE or DELETE audit rows over application-level checks alone, so tampering needs the owner role ([ADR-007](docs/decisions.md)).
 
 ## Run locally
 
@@ -47,7 +73,7 @@ Compose, from a clean checkout (this is the path `scripts/compose-smoke.sh` test
 scripts/compose-smoke.sh
 ```
 
-To keep the stack running, copy `.env.example` to `.env`, replace every `change-me` value with a random string, set `COMPOSE_DATABASE_URL=postgres://postgres:<POSTGRES_PASSWORD>@db:5432/mcp_gateway`, then run `docker compose up`. The admin is on http://127.0.0.1:3000 and the gateway on http://127.0.0.1:8787.
+To keep the stack running (file `docker-compose.yml`), copy `.env.example` to `.env`, replace every `change-me` value with a random string, set `COMPOSE_DATABASE_URL=postgres://postgres:<POSTGRES_PASSWORD>@db:5432/mcp_gateway`, then run `docker compose up`. The admin is on http://127.0.0.1:3000 and the gateway on http://127.0.0.1:8787.
 
 Without Docker, against your own Postgres 18 (secrets from `.env`, never committed):
 
@@ -78,27 +104,27 @@ Sample data for an empty database (a deployed Neon database, for example): run `
 
 Every row cites the file that holds the numbers. Intervals are Wilson 95% unless stated. All runs are from 2026-12-01.
 
-| Metric                                   | Value                                        | n                                        | Spread or interval                       | Source                                                            |
-| ---------------------------------------- | -------------------------------------------- | ---------------------------------------- | ---------------------------------------- | ----------------------------------------------------------------- |
-| PII precision, dev                       | 1.000 (466/466)                              | 466 predicted spans                      | [0.992, 1.000]                           | `packages/gateway/evals/results/pii-dev-regex.json`               |
-| PII recall, dev                          | 0.987 (466/472)                              | 472 entities                             | [0.973, 0.994]                           | same                                                              |
-| PII precision, held-out                  | 0.964 (135/140)                              | 140 predicted spans                      | [0.919, 0.985]                           | `packages/gateway/evals/results/pii-heldout-regex.json`           |
-| PII recall, held-out                     | 0.938 (135/144)                              | 144 entities                             | [0.885, 0.967]                           | same                                                              |
-| Injection block rate, dev                | 0.317 (57/180)                               | 180 attacks                              | [0.253, 0.388]                           | `packages/gateway/evals/results/injection-dev-heuristic.json`     |
-| Injection false-positive rate, dev       | 0.088 (15/171)                               | 171 benign                               | [0.054, 0.140]                           | same                                                              |
-| Injection block rate, held-out           | 0.292 (21/72)                                | 72 attacks                               | [0.199, 0.405]                           | `packages/gateway/evals/results/injection-heldout-heuristic.json` |
-| Injection false-positive rate, held-out  | 0.000 (0/69)                                 | 69 benign                                | [0.000, 0.053]                           | same                                                              |
-| `claude-cli` classifier                  | UNMEASURED                                   | 0 valid runs                             | no API credit                            | [docs/evals.md](docs/evals.md)                                    |
-| Added latency, sequential                | p50 3.11 to 3.62 ms, p95 3.82 to 5.95 ms     | 500 calls x 5 runs                       | range of 5 run values                    | `docs/results/latency-bench.txt`                                  |
-| Added latency, concurrency 10            | p50 23.00 to 26.25 ms, p95 29.46 to 39.26 ms | 500 calls x 5 runs                       | range of 5 run values                    | same                                                              |
-| RBAC bypass attempts blocked             | 87 of 87                                     | 87 attempts                              | deterministic                            | `docs/results/tests-rbac-tamper.txt`                              |
-| Tamper operations detected               | 100 of 100                                   | 100 operations, 8 classes, seed 20261201 | deterministic                            | same                                                              |
-| Unit and integration tests               | 464 pass                                     | shared 24, web 120, gateway 320          | one run                                  | same                                                              |
-| End-to-end tests                         | 13 pass                                      | 6 spec files                             | one run                                  | `docs/results/e2e.txt`                                            |
-| Compose clean-checkout startup           | min 13 s, mean 50.0 s, max 124 s             | 3 runs                                   | range 111 s; run 1 is a cold image build | `docs/results/compose-smoke.txt`                                  |
-| Lighthouse performance                   | 100 on 17 of 18 runs, one 95                 | 6 routes x 3 runs                        | lab, one machine                         | [docs/lighthouse.md](docs/lighthouse.md)                          |
-| Lighthouse accessibility, best practices | 100 on all 18 runs                           | 6 routes x 3 runs                        | lab, one machine                         | same                                                              |
-| Lighthouse SEO                           | 54                                           | 6 routes x 3 runs                        | by design: the app sends `noindex`       | same                                                              |
+| Metric                                   | Value                                        | n                                        | Spread or interval                       | Source                                                            | Reproduce                                                                                                        |
+| ---------------------------------------- | -------------------------------------------- | ---------------------------------------- | ---------------------------------------- | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| PII precision, dev                       | 1.000 (466/466)                              | 466 predicted spans                      | [0.992, 1.000]                           | `packages/gateway/evals/results/pii-dev-regex.json`               | `pnpm turbo run build --filter=@mcpgw/gateway && node packages/gateway/dist/bin.js eval --suite pii --split dev` |
+| PII recall, dev                          | 0.987 (466/472)                              | 472 entities                             | [0.973, 0.994]                           | same                                                              | same                                                                                                             |
+| PII precision, held-out                  | 0.964 (135/140)                              | 140 predicted spans                      | [0.919, 0.985]                           | `packages/gateway/evals/results/pii-heldout-regex.json`           | `node packages/gateway/dist/bin.js eval --suite pii --split heldout`                                             |
+| PII recall, held-out                     | 0.938 (135/144)                              | 144 entities                             | [0.885, 0.967]                           | same                                                              | same                                                                                                             |
+| Injection block rate, dev                | 0.317 (57/180)                               | 180 attacks                              | [0.253, 0.388]                           | `packages/gateway/evals/results/injection-dev-heuristic.json`     | `node packages/gateway/dist/bin.js eval --suite injection --split dev`                                           |
+| Injection false-positive rate, dev       | 0.088 (15/171)                               | 171 benign                               | [0.054, 0.140]                           | same                                                              | same                                                                                                             |
+| Injection block rate, held-out           | 0.292 (21/72)                                | 72 attacks                               | [0.199, 0.405]                           | `packages/gateway/evals/results/injection-heldout-heuristic.json` | `node packages/gateway/dist/bin.js eval --suite injection --split heldout`                                       |
+| Injection false-positive rate, held-out  | 0.000 (0/69)                                 | 69 benign                                | [0.000, 0.053]                           | same                                                              | same                                                                                                             |
+| `claude-cli` classifier                  | UNMEASURED                                   | 0 valid runs                             | no API credit                            | [docs/evals.md](docs/evals.md)                                    | `node packages/gateway/dist/bin.js eval --suite injection --split dev --classifier claude-cli` (needs credit)    |
+| Added latency, sequential                | p50 3.11 to 3.62 ms, p95 3.82 to 5.95 ms     | 500 calls x 5 runs                       | range of 5 run values                    | `docs/results/latency-bench.txt`                                  | `node packages/gateway/dist/bin.js bench` (scratch database)                                                     |
+| Added latency, concurrency 10            | p50 23.00 to 26.25 ms, p95 29.46 to 39.26 ms | 500 calls x 5 runs                       | range of 5 run values                    | same                                                              | same                                                                                                             |
+| RBAC bypass attempts blocked             | 87 of 87                                     | 87 attempts                              | deterministic                            | `docs/results/tests-rbac-tamper.txt`                              | `pnpm --filter @mcpgw/gateway test` (needs Postgres)                                                             |
+| Tamper operations detected               | 100 of 100                                   | 100 operations, 8 classes, seed 20261201 | deterministic                            | same                                                              | same                                                                                                             |
+| Unit and integration tests               | 491 pass                                     | shared 33, web 123, gateway 335          | one run                                  | CI run 46786282705, job verify, 2026-12-01                        | `pnpm test` (needs Postgres, see CI env)                                                                         |
+| End-to-end tests                         | 13 pass                                      | 6 spec files                             | one run                                  | `docs/results/e2e.txt`                                            | `pnpm test:e2e`                                                                                                  |
+| Compose clean-checkout startup           | min 13 s, mean 50.0 s, max 124 s             | 3 runs                                   | range 111 s; run 1 is a cold image build | `docs/results/compose-smoke.txt`                                  | `scripts/compose-smoke.sh`                                                                                       |
+| Lighthouse performance                   | 100 on 17 of 18 runs, one 95                 | 6 routes x 3 runs                        | lab, one machine                         | [docs/lighthouse.md](docs/lighthouse.md)                          | setup in [docs/lighthouse.md](docs/lighthouse.md)                                                                |
+| Lighthouse accessibility, best practices | 100 on all 18 runs                           | 6 routes x 3 runs                        | lab, one machine                         | same                                                              | same                                                                                                             |
+| Lighthouse SEO                           | 54                                           | 6 routes x 3 runs                        | by design: the app sends `noindex`       | same                                                              | same                                                                                                             |
 
 Read these limits before quoting the numbers:
 

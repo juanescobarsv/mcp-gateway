@@ -39,10 +39,13 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "db:setup": "pnpm --filter @mcpgw/shared db:setup",
-    "db:seed": "pnpm --filter @mcpgw/shared db:seed"
+    "db:seed": "pnpm --filter @mcpgw/shared db:seed",
+    "demo:gif": "node scripts/build-demo-gif.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",
+    "gifenc": "1.0.3",
+    "pngjs": "7.0.0",
     "prettier": "^3.10.1",
     "turbo": "^2.11.13",
     "typescript": "5.9.3"

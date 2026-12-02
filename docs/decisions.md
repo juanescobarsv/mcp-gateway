@@ -317,13 +317,13 @@ Upstream text longer than 65,536 characters (`maxOutputChars`) is dropped before
 
 ## ADR-182 Bind 0.0.0.0 only in the container (2026-12-01)
 
-`GATEWAY_HOST=0.0.0.0` is set in `compose.yaml` for the gateway service, never in `.env.example`. Every published port (gateway, web, db) maps to `127.0.0.1` on the host. Containers run as the image `node` user (uid 1000); the db keeps its own image user.
+`GATEWAY_HOST=0.0.0.0` is set in `docker-compose.yml` for the gateway service, never in `.env.example`. Every published port (gateway, web, db) maps to `127.0.0.1` on the host. Containers run as the image `node` user (uid 1000); the db keeps its own image user.
 
 ## ADR-183 Smoke script generates secrets from `.env.example` (2026-12-01)
 
 `scripts/compose-smoke.sh` clones HEAD into a temp dir, replaces every `change-me*` value with `openssl rand -hex 16`, and runs the stack under a unique project name and high ports. No secret is committed. Flow 1 is replayed with curl against `/mcp` (allow `tickets_get`, deny `billing_refund`) so T17 does not depend on the T14 demo CLI.
 
-## ADR-184 `docker-compose.yml` renamed to `compose.yaml` (2026-12-01)
+## ADR-184 `docker-compose.yml` renamed to `compose.yaml`, later renamed back (2026-12-01)
 
 The dev-only db file becomes the full stack file. The db stays reachable on `127.0.0.1:${DB_PORT:-5432}` for local `pnpm db:setup`. Postgres 18 data lives under `/var/lib/postgresql` as that image expects.
 ## ADR-170 Web builds its own gateway for decisions (2026-12-01)
@@ -439,3 +439,7 @@ Every throw in the `tools/call` handler, including `handleCall` and the approval
 Context: CI failed twice with an unhandled pg 57P01 from pipeline.test.ts teardown. `pool.end()` resolves before sockets close, so `DROP DATABASE ... WITH (FORCE)` killed backends that were still ending, and the pool emitted an unhandled error.
 Decision: `TestDb.drop()` ends both pools, polls `pg_stat_activity` until no backend remains for the database (10 s cap, then throws), and drops without FORCE. A leaked connection now fails the test instead of being killed.
 Evidence: `audit/test-db.test.ts` delays test-database sockets through a proxy and counts 57P01 on the wire (4 before, 0 after). The flake did not reproduce on a local Postgres 18.
+
+## ADR-221 Compose file renamed back to `docker-compose.yml` (2026-12-01)
+
+The factory README standard names `docker-compose.yml`. Compose reads both names, so `docker compose` commands and `scripts/compose-smoke.sh` need no change. Rejected: keeping `compose.yaml` and recording an exception, because the standard check is by file name.

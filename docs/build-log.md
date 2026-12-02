@@ -30,7 +30,7 @@ Carry to T04: canonicalJson and logger turn Date/Error into `{}`; fix before has
 | T12 | t12-approval-service | see PR | decideApproval/approvalStatus on the gateway, executeCall extracted from the pipeline, lazy expiry, policy re-check, audit-failure keeps pending |
 | T13 | t13-redaction-view | see PR | /redactions list and detail, placeholder highlighting, quarantined output withheld, counts and fingerprint from the audit event, screenshots |
 | T11 | t11-mcp-server | see PR | POST /mcp stateless server, agent auth from agent_keys, gateway_approval_status, /healthz, mcpgw serve with policy.loaded and SIGTERM anchor, oversize output withheld, traceparent |
-| T17 | t17-compose-smoke-4 | 23 | compose.yaml (db, setup, gateway, web), two Dockerfiles, Next standalone, compose-smoke.sh; Docker daemon unavailable locally, so smoke not run; task stays open until it passes in an environment with Docker |
+| T17 | t17-compose-smoke-4 | 23 | docker-compose.yml (db, setup, gateway, web), two Dockerfiles, Next standalone, compose-smoke.sh; Docker daemon unavailable locally, so smoke not run; task stays open until it passes in an environment with Docker |
 
 T17 CI smoke (GitHub runner, PR 23 run 46745058519, 3 runs): startup 106s, 13s, 13s; min 13, mean 44.0, max 106, spread 93. Run 1 builds images cold; runs 2 and 3 reuse the Docker layer cache, so only run 1 measures a cold start.
 | T15 | t15-approvals-policies-ui | see PR | /approvals pending queue (redacted args, rule, agent, age, 15-min quarantine count, audit link) with approve/reject server action, decided history; /policies active version, sha, role by tool matrix, versions; screenshots; DB-backed tests run in CI only |
