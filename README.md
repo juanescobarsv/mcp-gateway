@@ -1,8 +1,8 @@
 # MCP Gateway: policy, approval, redaction and audit between AI agents and company tools
 
-> The hosted admin demo holds sample data only. The screenshots below show it.
+> Private repository. The hosted admin demo sits behind Vercel Deployment Protection and holds sample data only. The screenshots below show it.
 >
-> The admin UI is deployed to Vercel production at `mcp-gateway-kappa.vercel.app` (sample data only).
+> The admin UI is deployed to Vercel production at `mcp-gateway-kappa.vercel.app` with Deployment Protection on for all deployments (Vercel Authentication). Anonymous requests are redirected to Vercel login, so there is no public demo link. v1.0.0 was deployed from commit a19f00f.
 
 ![Demo GIF, 9 seconds: operator sign-in, live calls feed, approval queue, quarantined tool result, audit browser and policies page of the MCP Gateway admin](docs/demo.gif)
 
