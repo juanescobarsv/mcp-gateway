@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { hashPassword, schema, verifyPassword } from "@mcpgw/shared";
+import { assertWritable } from "./demo";
 import { getDb } from "./db";
 import {
   SESSION_COOKIE,
@@ -26,6 +27,7 @@ export interface LoginState {
 }
 
 export async function login(_prev: LoginState, form: FormData): Promise<LoginState> {
+  assertWritable();
   const parsed = LoginSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { error: "Enter a valid email and password." };
   const [operator] = await getDb()
@@ -57,6 +59,7 @@ export async function login(_prev: LoginState, form: FormData): Promise<LoginSta
 }
 
 export async function logout(): Promise<void> {
+  assertWritable();
   (await cookies()).delete(SESSION_COOKIE);
   redirect("/login");
 }

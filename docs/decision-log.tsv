@@ -50,3 +50,4 @@ timestamp	phase	decision	why	evidence	result
 2026-12-01T18:00:00Z	wave1	merged T07 (#7), T05 (#4) after fix rounds	reviewer comments on PRs	ok
 2026-12-01T19:58:23Z	T10	injection attack set blocked by safety classifier; T10 rescoped to PII eval + injection FPR; CI-fails-with-detector-off item covered by unit test	no workaround attempted; options: licensed public dataset (ADR) or human-written seeds	PR 12	open-item
 2026-12-01T20:38:09Z	T10	JWT-shaped literal only in history (b58443c, d2269d0); tree clean; history not rewritten	gitleaks git-mode exit 1; GitGuardian green	gitleaks detect	open-item for owner
+2026-12-02T00:00:00Z	demo	PUBLIC_DEMO guard in proxy, deny by default	future routes cannot skip a central check	ADR-222, PR 38	ok

@@ -8,6 +8,7 @@ import { VerifyPanel } from "@/components/audit/verify-panel";
 import { PageBody, PageHeader } from "@/components/ui/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import { buttonClass, ErrorState } from "@/components/ui/states";
+import { isDemo } from "@/lib/demo";
 import { verifyAuditChain } from "@/lib/audit-actions";
 import { listAuditPage } from "@/lib/audit-queries";
 import { requireOperator } from "@/lib/auth";
@@ -43,7 +44,7 @@ async function AuditContent({
   const selected = page.events.find((e) => e.seq === event);
   return (
     <>
-      <VerifyPanel verify={verifyAuditChain} />
+      <VerifyPanel verify={verifyAuditChain} viaApi={isDemo()} />
       {selected ? (
         <EventDetail
           event={selected}

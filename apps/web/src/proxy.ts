@@ -1,7 +1,36 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { isDemo } from "@/lib/demo";
+import { demoGuard } from "@/lib/demo-guard";
 import { SESSION_COOKIE, sessionSecret, verifySession } from "@/lib/session";
 
+function demoProxy(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+  const length = request.headers.get("content-length");
+  const verdict = demoGuard({
+    method: request.method,
+    pathname,
+    contentLength: length === null ? null : Number(length),
+    ip:
+      request.headers.get("x-real-ip") ??
+      request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
+      "unknown",
+  });
+  if (!verdict.allow) {
+    return NextResponse.json(
+      { error: verdict.error },
+      {
+        status: verdict.status,
+        headers: verdict.retryAfter ? { "retry-after": String(verdict.retryAfter) } : {},
+      },
+    );
+  }
+  if (pathname === "/login") return NextResponse.redirect(new URL("/calls", request.url));
+  return NextResponse.next();
+}
+
 export function proxy(request: NextRequest) {
+  if (isDemo()) return demoProxy(request);
+  if (request.nextUrl.pathname === "/login") return NextResponse.next();
   const session = verifySession(request.cookies.get(SESSION_COOKIE)?.value, sessionSecret());
   if (session) return NextResponse.next();
   if (request.nextUrl.pathname.startsWith("/api/")) {
@@ -11,5 +40,5 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!login$|opengraph-image$|_next/static/|_next/image$|favicon\\.ico$).*)"],
+  matcher: ["/((?!opengraph-image$|_next/static/|_next/image$|favicon\\.ico$).*)"],
 };

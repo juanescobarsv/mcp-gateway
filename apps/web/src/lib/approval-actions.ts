@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { ForbiddenError as GatewayForbiddenError } from "@mcpgw/gateway";
+import { assertWritable } from "./demo";
 import { ForbiddenError, requireApprover } from "./auth";
 import { getGateway } from "./gateway";
 
@@ -37,6 +38,7 @@ export async function decideApprovalAction(
   _prev: DecideState,
   form: FormData,
 ): Promise<DecideState> {
+  assertWritable();
   let operatorId: string;
   try {
     operatorId = (await requireApprover()).sub;

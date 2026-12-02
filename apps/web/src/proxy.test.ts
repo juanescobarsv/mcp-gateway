@@ -7,8 +7,8 @@ const pattern = new RegExp(`^${config.matcher[0]}$`);
 const gated = (path: string) => pattern.test(path);
 
 describe("proxy matcher", () => {
-  it("lets /login and static assets through", () => {
-    expect(gated("/login")).toBe(false);
+  it("lets static assets through and gates /login so the demo guard sees it", () => {
+    expect(gated("/login")).toBe(true);
     expect(gated("/_next/static/chunk.js")).toBe(false);
     expect(gated("/_next/image")).toBe(false);
     expect(gated("/favicon.ico")).toBe(false);
@@ -42,6 +42,10 @@ describe("proxy decisions", () => {
     const res = proxy(req("/api/calls?after=1"));
     expect(res.status).toBe(401);
     expect(await res.json()).toEqual({ error: "unauthorized" });
+  });
+
+  it("serves /login without a session", () => {
+    expect(proxy(req("/login")).headers.get("x-middleware-next")).toBe("1");
   });
 
   it("redirects page requests without a session to /login", () => {

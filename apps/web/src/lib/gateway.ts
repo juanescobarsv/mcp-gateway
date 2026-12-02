@@ -1,6 +1,7 @@
 import { resolve } from "node:path";
 import { z } from "zod";
 import { createGateway, createUpstreams, loadPolicy, type Gateway } from "@mcpgw/gateway";
+import { assertWritable } from "./demo";
 import { createDb, DbEnvSchema, readEnv } from "@mcpgw/shared";
 
 export const GatewayEnvSchema = DbEnvSchema.extend({
@@ -31,6 +32,7 @@ export const hmacKey = (): string =>
 let cached: Promise<Gateway> | undefined;
 
 export function getGateway(): Promise<Gateway> {
+  assertWritable();
   cached ??= (async () => {
     const env = readEnv(GatewayEnvSchema);
     const { policy, sha } = loadPolicy(env.POLICY_PATH ?? DEFAULT_POLICY);

@@ -443,3 +443,10 @@ Evidence: `audit/test-db.test.ts` delays test-database sockets through a proxy a
 ## ADR-221 Compose file renamed back to `docker-compose.yml` (2026-12-01)
 
 The factory README standard names `docker-compose.yml`. Compose reads both names, so `docker compose` commands and `scripts/compose-smoke.sh` need no change. Rejected: keeping `compose.yaml` and recording an exception, because the standard check is by file name.
+
+## ADR-222 Public demo mode, `PUBLIC_DEMO=1` (2026-12-02)
+
+Context: the owner will make the web deployment public. The app was built to sit behind Deployment Protection and has an operator login, so it needs a mode that exposes no mutation, secret or outbound call. This lifts the "protection stays ON" rule only for a deployment the owner configures; the repo stays private and no agent changes Vercel, Neon or visibility.
+Decision: one env switch, off by default. `proxy.ts` calls `demoGuard` first: deny by default, GET/HEAD on an explicit path list only, every other method answers 403 `{"error":"demo_read_only"}`, unknown paths 404, bodies over 1 KiB 413, per-IP in-memory limit (120/min, 10/min on `/api/audit/verify`, per instance). The session is a synthetic viewer, so approver paths stay closed. Server actions also call `assertWritable()`. The DB user is a SELECT-only role (`docs/demo-readonly-role.sql`).
+Mutating entry points found: server actions `login`, `logout`, `decideApprovalAction` (and `getGateway`, the only write path to the DB); no mutating route handler exists in `apps/web`. `POST /mcp` lives in the gateway service, which is not deployed. `verifyAuditChain` is a read, so demo mode serves it as `GET /api/audit/verify`.
+Rejected: a Postgres counter table (the demo role must not write; a Vercel firewall rule is the hard limit, see `docs/publish-demo.md`); per-call-site checks (a new route could forget one).

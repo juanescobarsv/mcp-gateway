@@ -8,14 +8,26 @@ import { StatusPill } from "@/components/ui/status-pill";
 
 type State = { kind: "idle" } | { kind: "error" } | { kind: "done"; result: VerifyResult };
 
-export function VerifyPanel({ verify }: { verify: () => Promise<VerifyResult> }) {
+async function verifyViaApi(): Promise<VerifyResult> {
+  const res = await fetch("/api/audit/verify", { cache: "no-store" });
+  if (!res.ok) throw new Error(`verify ${res.status}`);
+  return (await res.json()) as VerifyResult;
+}
+
+export function VerifyPanel({
+  verify,
+  viaApi = false,
+}: {
+  verify: () => Promise<VerifyResult>;
+  viaApi?: boolean;
+}) {
   const [state, setState] = useState<State>({ kind: "idle" });
   const [pending, start] = useTransition();
 
   const run = () =>
     start(async () => {
       try {
-        setState({ kind: "done", result: await verify() });
+        setState({ kind: "done", result: await (viaApi ? verifyViaApi() : verify()) });
       } catch {
         setState({ kind: "error" });
       }

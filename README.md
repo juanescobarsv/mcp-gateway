@@ -14,6 +14,7 @@ Demo GIF: built from the committed screenshots of the production build (`pnpm de
 - **Problem it solves:** a raw MCP connection gives an agent every permission, puts sensitive data into the model context and leaves no trustworthy record.
 - **Key capabilities:** per-role tool policy (default deny), human approval for risky calls, PII redaction on tool output, prompt-injection quarantine, hash-chained append-only audit log.
 - **Tech stack:** TypeScript 5.9 strict, Node 22, MCP SDK 1.32 (protocol 2025-11-25), Zod 4, Postgres 18, Drizzle, Next.js 16, Tailwind 4, Vitest, Playwright, Docker Compose, pnpm and Turborepo.
+- **Public demo mode:** `PUBLIC_DEMO=1` serves the admin read-only over recorded, synthetic data. It makes no live gateway, model or third-party call.
 - **Data:** synthetic. Upstream tools are local fakes behind one interface, pinned by contract tests.
 - **Where to look:** [Case study](docs/case-study.md) · [Architecture](docs/architecture.md) · [Decisions](docs/decisions.md) · [Evals](docs/evals.md) · [Build log](docs/build-log.md)
 
@@ -91,6 +92,10 @@ mcpgw demo --provider replay --script flow1
 Other commands: `pnpm typecheck && pnpm lint && pnpm test && pnpm build`, `pnpm test:e2e`, `mcpgw verify`, `mcpgw eval --suite pii|injection --split dev`, `mcpgw bench`.
 
 Sample data for an empty database (a deployed Neon database, for example): run `node packages/gateway/dist/bin.js sample` once (or `mcpgw sample` with the alias above) after `db:setup` and `db:seed`. It replays flows 1 to 3 through the in-process gateway, approves one refund and rejects the other, and skips if the audit log already holds calls.
+
+## Public demo mode
+
+`PUBLIC_DEMO=1` (default off) turns the web app into a read-only viewer of the recorded sample data: no login, a persistent "Public demo: read-only, recorded data" banner, every write refused with 403 `{"error":"demo_read_only"}`, a 1 KiB body cap and a per-IP limit. The gateway service, `POST /mcp` and any model provider are not part of it. Setup for the owner: [docs/publish-demo.md](docs/publish-demo.md); design: ADR-222.
 
 ## 60 second demo
 
