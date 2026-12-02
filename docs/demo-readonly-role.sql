@@ -9,4 +9,4 @@ GRANT USAGE ON SCHEMA public TO mcpgw_demo_ro;
 GRANT SELECT ON audit_events, approvals, policy_versions, tool_results TO mcpgw_demo_ro;
 GRANT SELECT (id, label) ON agent_keys TO mcpgw_demo_ro;
 GRANT SELECT (id, email) ON operators TO mcpgw_demo_ro;
-SELECT format('GRANT CONNECT ON DATABASE %I TO mcpgw_demo_ro', current_database()) \gexec
+DO $$ BEGIN EXECUTE format('GRANT CONNECT ON DATABASE %I TO mcpgw_demo_ro', current_database()); END $$;
