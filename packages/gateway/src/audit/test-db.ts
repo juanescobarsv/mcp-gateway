@@ -10,6 +10,20 @@ const withDatabase = (url: string, database: string, role?: string) => {
   return u.toString();
 };
 
+const BACKEND_EXIT_TIMEOUT_MS = 10_000;
+
+async function waitForBackendsToExit(admin: pg.Client, database: string) {
+  const deadline = Date.now() + BACKEND_EXIT_TIMEOUT_MS;
+  for (;;) {
+    const r = await admin.query("SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = $1", [
+      database,
+    ]);
+    if (r.rows[0].n === 0) return;
+    if (Date.now() > deadline) throw new Error(`${r.rows[0].n} backends still connected to ${database}`);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+}
+
 export const dbAvailable = Boolean(process.env.DATABASE_URL);
 
 export interface TestDb {
@@ -51,8 +65,12 @@ export async function createTestDb(): Promise<TestDb> {
       await owner.pool.end();
       const cleanup = new pg.Client({ connectionString: adminUrl });
       await cleanup.connect();
-      await cleanup.query(`DROP DATABASE ${name} WITH (FORCE)`);
-      await cleanup.end();
+      try {
+        await waitForBackendsToExit(cleanup, name);
+        await cleanup.query(`DROP DATABASE ${name}`);
+      } finally {
+        await cleanup.end();
+      }
     },
   };
 }

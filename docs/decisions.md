@@ -433,3 +433,9 @@ Eval numbers come from `packages/gateway/evals/results/*.json`. Latency, test co
 ## ADR-211 The tools/call handler never returns error text (2026-12-01)
 
 Every throw in the `tools/call` handler, including `handleCall` and the approval status lookup, becomes `internal error (trace <id>)`. The log line carries only the error name and code, never the message, SQL or params. The MCP SDK relays `error.message` to the caller, so an uncaught throw leaks it.
+
+## ADR-220 Test DB teardown waits for backends instead of forcing the drop (2026-12-01)
+
+Context: CI failed twice with an unhandled pg 57P01 from pipeline.test.ts teardown. `pool.end()` resolves before sockets close, so `DROP DATABASE ... WITH (FORCE)` killed backends that were still ending, and the pool emitted an unhandled error.
+Decision: `TestDb.drop()` ends both pools, polls `pg_stat_activity` until no backend remains for the database (10 s cap, then throws), and drops without FORCE. A leaked connection now fails the test instead of being killed.
+Evidence: `audit/test-db.test.ts` delays test-database sockets through a proxy and counts 57P01 on the wire (4 before, 0 after). The flake did not reproduce on a local Postgres 18.
