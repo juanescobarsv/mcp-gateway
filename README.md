@@ -156,6 +156,10 @@ This repo was built by coding agents working from a plan, one task per branch an
 - Tail truncation of the audit log is only caught when you pass an anchor from outside the database (ADR-009).
 - The firewall needs a stronger detector than heuristics for paraphrased and multilingual attacks.
 
+## Pull request history
+
+The written trail of every merged pull request is in [docs/pr-history.md](docs/pr-history.md).
+
 ## Author
 
 **Juan Escobar**
