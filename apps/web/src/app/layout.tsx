@@ -24,7 +24,10 @@ export const metadata: Metadata = {
     description: "Governance layer between AI agents and company tools",
     type: "website",
   },
-  robots: { index: false, follow: false },
+  robots:
+    process.env.PUBLIC_DEMO === "1"
+      ? { index: true, follow: true }
+      : { index: false, follow: false },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

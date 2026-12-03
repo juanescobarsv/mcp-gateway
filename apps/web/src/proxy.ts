@@ -16,6 +16,10 @@ function demoProxy(request: NextRequest) {
       "unknown",
   });
   if (!verdict.allow) {
+    const isPage = (request.method === "GET" || request.method === "HEAD") && !pathname.startsWith("/api/");
+    if (verdict.status === 404 && isPage) {
+      return NextResponse.rewrite(new URL("/not-found-demo", request.url), { status: 404 });
+    }
     return NextResponse.json(
       { error: verdict.error },
       {
