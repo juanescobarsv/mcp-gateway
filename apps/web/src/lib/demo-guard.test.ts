@@ -109,11 +109,14 @@ describe("demo mode switch", () => {
     vi.stubEnv("PUBLIC_DEMO", "1");
     for (const r of [
       proxy(req("/approvals", { method: "POST" })),
-      proxy(req("/nope")),
+      proxy(req("/api/nope")),
       proxy(req("/calls", { method: "POST", headers: { "content-length": "99999" } })),
     ]) {
       expect(await r.text()).toMatch(/^\{"error":"[a-z_]+"\}$/);
     }
+    const page = proxy(req("/nope"));
+    expect(page.status).toBe(404);
+    expect(page.headers.get("x-middleware-rewrite")).toContain("/not-found-demo");
     vi.unstubAllEnvs();
   });
 
