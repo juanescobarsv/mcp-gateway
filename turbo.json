@@ -1,59 +1,29 @@
 {
   "$schema": "https://turborepo.com/schema.json",
-  "globalEnv": [
-    "NODE_ENV"
-  ],
+  "globalEnv": ["NODE_ENV"],
   "tasks": {
     "build": {
-      "dependsOn": [
-        "^build"
-      ],
-      "outputs": [
-        ".next/**",
-        "!.next/cache/**",
-        "dist/**"
-      ],
-      "passThroughEnv": [
-        "DATABASE_URL"
-      ],
-      "env": [
-        "PUBLIC_DEMO"
-      ]
+      "dependsOn": ["^build"],
+      "outputs": [".next/**", "!.next/cache/**", "dist/**"],
+      "passThroughEnv": ["DATABASE_URL"],
+      "env": ["PUBLIC_DEMO"]
     },
     "typecheck": {
-      "dependsOn": [
-        "^build"
-      ]
+      "dependsOn": ["^build"]
     },
     "lint": {},
     "test": {
-      "dependsOn": [
-        "^build"
-      ],
-      "outputs": [
-        "coverage/**"
-      ],
-      "passThroughEnv": [
-        "CI",
-        "DATABASE_URL",
-        "DATABASE_URL_TEST"
-      ]
+      "dependsOn": ["^build"],
+      "outputs": ["coverage/**"],
+      "passThroughEnv": ["CI", "DATABASE_URL", "DATABASE_URL_TEST"]
     },
     "test:e2e": {
-      "dependsOn": [
-        "build"
-      ],
+      "dependsOn": ["build"],
       "cache": false,
-      "passThroughEnv": [
-        "CI",
-        "DATABASE_URL",
-        "DATABASE_URL_TEST"
-      ]
+      "passThroughEnv": ["CI", "DATABASE_URL", "DATABASE_URL_TEST"]
     },
     "dev": {
-      "dependsOn": [
-        "^build"
-      ],
+      "dependsOn": ["^build"],
       "cache": false,
       "persistent": true
     }
