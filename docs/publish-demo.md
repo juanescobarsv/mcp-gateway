@@ -17,7 +17,7 @@ vercel env add PUBLIC_DEMO production        # value: 1
 vercel env add DATABASE_URL production       # value: the mcpgw_demo_ro URL
 ```
 
-`SESSION_SECRET` must stay set (the env schema requires it); the demo never signs a session. Remove `APP_DB_PASSWORD`, `GATEWAY_HMAC_KEY`, agent tokens and any `ANTHROPIC_*` from the project; demo mode needs none of them. Redeploy.
+`SESSION_SECRET` must stay set (the env schema requires it); the demo never signs a session. Set `GATEWAY_HMAC_KEY` to a fresh random value (the Approvals page redacts tool arguments with it; without it the page fails). Remove `APP_DB_PASSWORD`, agent tokens and any `ANTHROPIC_*` from the project; demo mode needs none of them. Redeploy.
 
 ## 3. Rate limit (hard limit)
 
