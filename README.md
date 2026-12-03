@@ -1,8 +1,6 @@
 # MCP Gateway: policy, approval, redaction and audit between AI agents and company tools
 
-> Private repository. The hosted admin demo sits behind Vercel Deployment Protection and holds sample data only. The screenshots below show it.
->
-> The admin UI is deployed to Vercel production at `mcp-gateway-kappa.vercel.app` with Deployment Protection on for all deployments (Vercel Authentication). Anonymous requests are redirected to Vercel login, so there is no public demo link. v1.0.0 was deployed from commit a19f00f.
+> Public repository. Live demo: https://mcp-gateway-kappa.vercel.app/audit (public, read-only demo of recorded sample data, no live AI calls; the app shows the banner "Public demo: read-only, recorded data"). The screenshots below show the admin UI.
 
 ![Demo GIF, 9 seconds: operator sign-in, live calls feed, approval queue, quarantined tool result, audit browser and policies page of the MCP Gateway admin](docs/demo.gif)
 
@@ -147,7 +145,7 @@ This repo was built by coding agents working from a plan, one task per branch an
 - The plan has 19 tasks in 7 waves. Wave 1 ran six workers in parallel.
 - 103 unique ADRs in [docs/decisions.md](docs/decisions.md).
 - Caught in review: the first tuning commit on the PII and injection rules matched four held-out groups and no dev case, so the first held-out run was contaminated; the rules were removed and the split was run again once (PR 13, ADR-196). Reviewers also found regular-expression denial of service in the injection signals (PR 5: one 100 kB input ran past 40 s) and in the redactor lookbehinds (PR 13); both were bounded and a test now runs a 100 kB adversarial string. PR 12's eval runner had no attack set, so PR 13 replaced it (ADR-199). A caller-supplied tool name reached the audit body unbounded (PR 26).
-- The human decided scope, approved the deployment step and kept the repository private.
+- The human decided scope, approved the deployment step and published the repository and the read-only demo.
 
 ## Trade-offs and what I would do next
 
@@ -166,3 +164,13 @@ The written trail of every merged pull request is in [docs/pr-history.md](docs/p
 
 - GitHub: https://github.com/juanescobarSV
 - LinkedIn: https://www.linkedin.com/in/juanescobarsv/
+- Other projects (all public):
+  - https://github.com/juanescobarsv/agent-orchestrator
+  - https://github.com/juanescobarsv/pr-review-copilot
+  - https://github.com/juanescobarsv/churn-radar
+  - https://github.com/juanescobarsv/field-copilot-mobile
+  - https://github.com/juanescobarsv/teamboard-saas
+  - https://github.com/juanescobarsv/storefront-fake-checkout
+  - https://github.com/juanescobarsv/validated-todo-list
+  - https://github.com/juanescobarsv/rick-and-morty-registry
+  - https://github.com/juanescobarsv/kanban-graphql-board

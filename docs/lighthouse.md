@@ -16,6 +16,6 @@ Target: `next build && next start` (production, port 3300) on one laptop, agains
 Notes:
 
 - Accessibility and best-practices are 100 on every run, so no fix was needed for the 90 bar.
-- SEO 54 is by design: the app is private and sends `noindex`, which Lighthouse scores as a failure.
+- SEO 54 is by design: the app sends `noindex` (a read-only demo, not meant to be indexed), which Lighthouse scores as a failure.
 - Performance is bounded by tiny seeded tables on localhost. The one 95 (/policies, run 1) is within run-to-run noise of three runs; the spread is too small to attribute to a cause.
 - These are lab numbers from one machine, not field data.

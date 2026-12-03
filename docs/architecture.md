@@ -106,4 +106,4 @@ Red-team and eval suites live in `packages/gateway/evals` with fixed dev and hel
 
 ## 7. Deployment
 
-`docker compose up` starts postgres:18, a one-shot `setup` (roles, migrations, seed), `gateway` and `web`. Vercel hosts `apps/web` only, with Deployment Protection on; its Neon data comes from the replay agent run through the in-process gateway (`mcpgw sample`, ADR-205) and is labelled sample data (ADR-019). Terraform is omitted (ADR-003).
+`docker compose up` starts postgres:18, a one-shot `setup` (roles, migrations, seed), `gateway` and `web`. Vercel hosts `apps/web` only, as a public read-only demo (`PUBLIC_DEMO=1`); its Neon data comes from the replay agent run through the in-process gateway (`mcpgw sample`, ADR-205) and is labelled sample data (ADR-019). Terraform is omitted (ADR-003).

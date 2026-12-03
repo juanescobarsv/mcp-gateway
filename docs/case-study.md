@@ -44,5 +44,5 @@ All from 2026-12-01. Full table with sources and intervals: [README](../README.m
 - One author wrote the dev and held-out data and the rules, so the held-out result is not independent. Cases in a group share a payload, so intervals are too narrow.
 - The classifier is not measured. Nothing here claims it improves the block rate.
 - Latency comes from a hosted runner with an in-memory upstream, so real upstream time is excluded.
-- Upstreams are fakes. The hosted demo shows sample data from replay runs, not live traffic, and sits behind Deployment Protection.
+- Upstreams are fakes. The hosted demo shows sample data from replay runs, not live traffic, and is public and read-only (`PUBLIC_DEMO=1`).
 - Tail truncation of the audit log needs an anchor stored outside the database.

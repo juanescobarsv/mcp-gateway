@@ -1,6 +1,6 @@
 # Publishing the public demo (owner steps)
 
-No agent ran any of this. Review the PRs first. The repo stays private; only the deployment is public.
+No agent ran any of this. Review the PRs first. Done: the repository and the deployment are public (https://mcp-gateway-kappa.vercel.app/audit).
 
 ## 1. Neon: read-only role
 
@@ -25,4 +25,4 @@ The in-app limiter is per serverless instance. Add a Vercel Firewall rule: path 
 
 ## 4. Visibility
 
-After checking the deployment shows the banner "Public demo: read-only, recorded data", disable Deployment Protection for Production and update the Project rules in CLAUDE.md.
+After checking the deployment shows the banner "Public demo: read-only, recorded data", Deployment Protection is now disabled for Production and the Project rules in CLAUDE.md are updated.

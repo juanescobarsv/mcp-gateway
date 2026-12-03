@@ -39,7 +39,7 @@ Shipped 2026-12-01 as v1.0.0 on a19f00f. Private repo, deployed behind Vercel De
 - The `claude-cli` classifier is UNMEASURED. The demo API key had no credit and the one run failed with "Credit balance is too low".
 - The heuristic firewall blocks 21 of 72 held-out attacks. It catches overrides and some paraphrases only.
 - The held-out set has the same author as the dev set, so it is not fully independent.
-- No demo GIF. The deployment is protected, so there is no public demo.
+- No screen-recorded demo GIF; the GIF is built from screenshots. The public live demo is https://mcp-gateway-kappa.vercel.app/audit.
 
 ## Lessons
 

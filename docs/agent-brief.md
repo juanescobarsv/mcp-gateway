@@ -36,7 +36,7 @@ Test the affected package per task; run the full suite once per wave.
 
 ## Hard rules
 
-- PRIVATE repo. Never change visibility, never publish, Vercel Deployment Protection stays on. Deploy only with owner go-ahead.
+- Public repository and public demo. Never commit secrets, personal e-mail addresses or private data; the demo stays read-only (PUBLIC_DEMO). Deploy only with owner go-ahead.
 - Never commit secrets. Secret-shaped test strings come from `synthSecret()` at runtime.
 - Audit log: append-only, hash-chained, no raw PII or tool content, only counts, verdicts and HMAC fingerprints. The app role cannot UPDATE or DELETE it.
 - Gateway is deterministic; the claude-cli classifier is opt-in and measured, never in CI.
