@@ -4,6 +4,8 @@
 
 ![Demo GIF, 9 seconds: operator sign-in, live calls feed, approval queue, quarantined tool result, audit browser and policies page of the MCP Gateway admin](docs/demo.gif)
 
+> **Portfolio:** this is one of ten projects. Case studies, architecture diagrams and proof for all of them: https://juanescobar.vercel.app
+
 Demo GIF: built from the committed screenshots of the production build (`pnpm demo:gif`), not a screen recording. Static fallback: [live calls feed, dark theme](docs/screenshots/calls-dark.png).
 
 ## At a glance
@@ -162,6 +164,7 @@ The written trail of every merged pull request is in [docs/pr-history.md](docs/p
 
 **Juan Escobar**
 
+- Portfolio: https://juanescobar.vercel.app
 - GitHub: https://github.com/juanescobarSV
 - LinkedIn: https://www.linkedin.com/in/juanescobarsv/
 - Other projects (all public):
