@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { z } from "zod";
 import { DbEnvSchema, createDb, readEnv } from "@mcpgw/shared";
 import { verifyChain, type AuditRef } from "./audit/chain.js";
@@ -30,19 +30,36 @@ const AnchorArg = z
     return { seq: Number(seq), hash };
   });
 
+const VerifyArgs = z
+  .object({ anchor: AnchorArg.optional(), "anchor-file": z.string().min(1).optional() })
+  .strict()
+  .refine((a) => !(a.anchor && a["anchor-file"]), {
+    message: "use --anchor or --anchor-file, not both",
+  });
+
+function saveAnchor(file: string, head: AuditRef): void {
+  writeFileSync(`${file}.tmp`, `${head.seq}:${head.hash}\n`, { mode: 0o600 });
+  renameSync(`${file}.tmp`, file);
+}
+
 export async function verifyCommand(
   args: string[],
   env: NodeJS.ProcessEnv,
   write: (line: string) => void,
 ): Promise<number> {
-  const flag = args.indexOf("--anchor");
-  const anchor = flag === -1 ? undefined : AnchorArg.parse(args[flag + 1]);
+  if (args.length % 2 !== 0) throw new Error("verify: a flag has no value");
+  const flags = VerifyArgs.parse(parseFlags(args));
+  const file = flags["anchor-file"];
+  const anchor =
+    file && existsSync(file) ? AnchorArg.parse(readFileSync(file, "utf8").trim()) : flags.anchor;
   const { DATABASE_URL } = readEnv(DbEnvSchema.pick({ DATABASE_URL: true }), env);
   const { db, pool } = createDb(DATABASE_URL);
   try {
     const result = await verifyChain(db, { anchor });
     if (result.ok) {
-      write(`ok rows=${result.rows} head=${result.head?.seq ?? 0}`);
+      if (file && result.head) saveAnchor(file, result.head);
+      const checked = anchor ? anchor.seq : "none (a full rewrite would not be detected)";
+      write(`ok rows=${result.rows} head=${result.head?.seq ?? 0} anchor=${checked}`);
       return 0;
     }
     write(`TAMPERED first bad seq=${result.seq}: ${result.reason}`);
@@ -153,7 +170,7 @@ export async function main(
     }
   }
   console.error(
-    "usage: mcpgw verify [--anchor <seq>:<hash>] | mcpgw serve | mcpgw eval --suite pii|injection --split dev|heldout [--classifier claude-cli] | mcpgw demo --provider replay|claude-cli --script flow1|flow2|flow3 [--gateway-url <url>] | mcpgw sample (replay flows 1 to 3 in-process, once) | mcpgw bench [--calls 500] [--concurrency 10] [--runs 5] (appends audit rows to DATABASE_URL, use a scratch database)",
+    "usage: mcpgw verify [--anchor <seq>:<hash> | --anchor-file <path outside the database>] | mcpgw serve | mcpgw eval --suite pii|injection --split dev|heldout [--classifier claude-cli] | mcpgw demo --provider replay|claude-cli --script flow1|flow2|flow3 [--gateway-url <url>] | mcpgw sample (replay flows 1 to 3 in-process, once) | mcpgw bench [--calls 500] [--concurrency 10] [--runs 5] (appends audit rows to DATABASE_URL, use a scratch database)",
   );
   return 2;
 }

@@ -1,3 +1,6 @@
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { drizzle } from "drizzle-orm/node-postgres";
@@ -436,7 +439,7 @@ describe.skipIf(!dbAvailable)("audit chain on Postgres", () => {
         const env = { DATABASE_URL: t.ownerUrl };
         const anchorArg = `${head.seq}:${head.hash}`;
         expect(await verifyCommand(["--anchor", anchorArg], env, (l) => out.push(l))).toBe(0);
-        expect(out.at(-1)).toBe("ok rows=6 head=6");
+        expect(out.at(-1)).toBe("ok rows=6 head=6 anchor=6");
         const wrong = `${head.seq}:${"0".repeat(64)}`;
         expect(await verifyCommand(["--anchor", wrong], env, (l) => out.push(l))).toBe(1);
         expect(out.at(-1)).toContain("first bad seq=6");
@@ -444,6 +447,7 @@ describe.skipIf(!dbAvailable)("audit chain on Postgres", () => {
         const argError = await main(["verify", "--anchor", "junk"], env, (l) => errors.push(l));
         expect(argError).toBe(3);
         expect(errors).toEqual(["error: ZodError"]);
+        expect(await main(["verify", "--anchor"], env, () => undefined)).toBe(3);
         const dbError = await main(["verify"], { DATABASE_URL: "postgres://x:y@127.0.0.1:1/z" }, (l) =>
           errors.push(l),
         );
@@ -451,7 +455,54 @@ describe.skipIf(!dbAvailable)("audit chain on Postgres", () => {
         expect(await main(["nope"], env)).toBe(2);
         await t.reset();
         expect(await verifyCommand([], env, (l) => out.push(l))).toBe(0);
-        expect(out.at(-1)).toBe("ok rows=0 head=0");
+        expect(out.at(-1)).toMatch(/^ok rows=0 head=0 anchor=none/);
+      },
+      TIMEOUT,
+    );
+
+    it(
+      "a full rewrite with every hash recomputed passes alone and is found with an anchor file",
+      async () => {
+        await build(6);
+        const dir = mkdtempSync(join(tmpdir(), "mcpgw-anchor-"));
+        const file = join(dir, "head");
+        const env = { DATABASE_URL: t.ownerUrl };
+        const out: string[] = [];
+        const verify = (...args: string[]) => verifyCommand(args, env, (l) => out.push(l));
+
+        expect(await verify("--anchor-file", file)).toBe(0);
+        expect(out.at(-1)).toContain("anchor=none");
+        await t.app.db.transaction((tx) => append(tx, event(7)));
+        expect(await verify("--anchor-file", file)).toBe(0);
+        expect(out.at(-1)).toBe("ok rows=7 head=7 anchor=6");
+        const saved = readFileSync(file, "utf8");
+        expect(saved).toMatch(/^7:[0-9a-f]{64}\n$/);
+
+        const rows = await t.owner.pool.query<{ seq: string; body: string }>(
+          "SELECT seq, body FROM audit_events ORDER BY seq",
+        );
+        await t.owner.pool.query("ALTER TABLE audit_events DISABLE TRIGGER USER");
+        let prev = GENESIS;
+        for (const row of rows.rows) {
+          const body = row.seq === "2" ? row.body.replace("allow", "deny") : row.body;
+          const hash = chainHash(prev, body);
+          await t.owner.pool.query(
+            "UPDATE audit_events SET body = $1, prev_hash = $2, hash = $3 WHERE seq = $4",
+            [body, prev, hash, row.seq],
+          );
+          prev = hash;
+        }
+        await t.owner.pool.query("ALTER TABLE audit_events ENABLE TRIGGER USER");
+
+        expect(await verify()).toBe(0);
+        expect(out.at(-1)).toContain("a full rewrite would not be detected");
+        expect(await verify("--anchor-file", file)).toBe(1);
+        expect(out.at(-1)).toBe("TAMPERED first bad seq=7: anchor hash mismatch");
+        expect(readFileSync(file, "utf8")).toBe(saved);
+        await expect(
+          verify("--anchor-file", file, "--anchor", saved.trim()),
+        ).rejects.toThrow("not both");
+        rmSync(dir, { recursive: true });
       },
       TIMEOUT,
     );

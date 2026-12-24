@@ -28,6 +28,7 @@ export type DecideResult =
 
 export type ApprovalStatus =
   | { status: "not_found" | "pending" | "approved" | "expired" }
+  | { status: "executed" | "rejected" | "failed"; resultPurged: true }
   | { status: "executed"; content: string }
   | { status: "executed"; quarantined: true; signals: string[] }
   | { status: "rejected"; reason: string }
@@ -189,7 +190,7 @@ export async function approvalStatus(
     .select()
     .from(schema.toolResults)
     .where(eq(schema.toolResults.approvalId, row.id));
-  if (!result) throw new Error("decided approval has no recorded result");
+  if (!result) return { status: row.status, resultPurged: true };
   if (row.status === "executed") {
     if (result.quarantined) {
       return { status: "executed", quarantined: true, signals: result.signalIds };

@@ -8,17 +8,23 @@ import {
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { randomUUID } from "node:crypto";
+import { createRequire } from "node:module";
 import { createLogger, schema, type CallOutcome, type Db, type Logger } from "@mcpgw/shared";
 import type { Gateway } from "../pipeline/gateway.js";
 import { CallContextSchema, errorFields } from "../pipeline/pipeline.js";
 import type { PolicyFile } from "../policy/index.js";
 import type { AgentIdentity } from "./auth.js";
 
+const { version } = z
+  .object({ version: z.string() })
+  .parse(createRequire(import.meta.url)("../../package.json"));
+
 export const APPROVAL_TOOL = "gateway_approval_status";
 
 const APPROVAL_TOOL_DEF: Tool = {
   name: APPROVAL_TOOL,
-  description: "Check the status of an approval requested by this agent key",
+  description:
+    "Check an approval requested by this agent key; once executed, returns the tool output",
   inputSchema: {
     type: "object",
     properties: { approval_id: { type: "string" } },
@@ -69,7 +75,7 @@ async function approvalStatus(
   const id = z.object({ approval_id: z.uuid() }).safeParse(args);
   if (!id.success) return reply("approval not found", true);
   const [row] = await deps.db
-    .select()
+    .select({ expiresAt: schema.approvals.expiresAt })
     .from(schema.approvals)
     .where(
       and(
@@ -78,11 +84,11 @@ async function approvalStatus(
       ),
     );
   if (!row) return reply("approval not found", true);
-  const lapsed = row.status === "pending" && row.expiresAt.getTime() < Date.now();
-  return reply({
-    status: lapsed ? "expired" : row.status,
-    expires_at: row.expiresAt.toISOString(),
+  const status = await deps.gateway.approvalStatus({
+    approvalId: id.data.approval_id,
+    agentKeyId: identity.keyId,
   });
+  return reply({ ...status, expires_at: row.expiresAt.toISOString() });
 }
 
 export function buildMcpServer(deps: McpDeps, identity: AgentIdentity): Server {
@@ -92,10 +98,7 @@ export function buildMcpServer(deps: McpDeps, identity: AgentIdentity): Server {
       .filter(([, rule]) => rule.effect !== "deny")
       .map(([name]) => name),
   );
-  const server = new Server(
-    { name: "mcp-gateway", version: "0.0.0" },
-    { capabilities: { tools: {} } },
-  );
+  const server = new Server({ name: "mcp-gateway", version }, { capabilities: { tools: {} } });
 
   server.setRequestHandler(ListToolsRequestSchema, () => ({
     tools: [...deps.gateway.catalog.filter((tool) => callable.has(tool.name)), APPROVAL_TOOL_DEF],
