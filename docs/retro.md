@@ -1,5 +1,7 @@
 # Retro: mcp-gateway v1.0.0
 
+Note, 2026-12-24: this describes the state at release. The repository and a read-only demo are public since 2026-12-02 (ADR-222). Commit hashes, run ids and most PR numbers here belong to the original archive, not to this repository.
+
 Shipped 2026-12-01 as v1.0.0 on a19f00f. Private repo, deployed behind Vercel Deployment Protection (ssoProtection all, verify-private PASS). Numbers come from `gh pr list --state all`, `docs/build-log.md`, `docs/decision-log.tsv`, `docs/evals.md` and the README metrics table.
 
 ## Numbers

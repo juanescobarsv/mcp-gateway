@@ -2,7 +2,7 @@
 
 ## ADR-001 Stack pins (2026-12-01)
 
-TypeScript 5.9.3 (typescript-eslint pin, per 2026-11-28 factory ADR), Next 16.4.6, Zod 4, MCP SDK 1.32.2. Market scan: registry/market/2026-12-01.md (reused 2026-11-30 base).
+TypeScript 5.9.3 (typescript-eslint pin, per 2026-11-28 factory ADR), Next 16.4.6, Zod 4, MCP SDK 1.32.2.
 
 ## ADR-002 One Postgres, no extra services (2026-12-01)
 
@@ -43,7 +43,7 @@ Redacted outputs go to `tool_results`, a purgeable table outside the chain.
 
 ## ADR-009 Tail truncation needs an anchor (2026-12-01)
 
-A hash chain alone cannot detect deletion of its newest rows. The gateway logs an anchor (`seq`, `hash`) every 50 appends and on shutdown, and `verify --anchor` checks it.
+A hash chain alone cannot detect deletion of its newest rows. The gateway appends an anchor row every 50 events and on shutdown, and `verify --anchor` checks a `seq:hash` kept elsewhere. (Corrected 2026-12-24: only the shutdown anchor is logged; see ADR-224.)
 The "100 percent of injected tampering" metric is reported per class: edit, edit with recompute, delete, swap, forged insert, tail truncation with anchor.
 
 ## ADR-010 Policies are versioned JSON files (2026-12-01)
@@ -77,7 +77,7 @@ OAuth resource-server metadata is deferred: no IdP exists in this private, offli
 ## ADR-015 Injection firewall is deterministic by default (2026-12-01)
 
 Weighted heuristic signals produce a score; at or above the threshold the output is quarantined and the model gets a notice and id only, otherwise it is wrapped as untrusted data.
-The claude-cli classifier is opt-in (`INJECTION_CLASSIFIER=claude-cli`), never runs in CI or the deployment, and falls back to the heuristic verdict on error.
+The claude-cli classifier is available to `mcpgw eval` only; `serve` does not wire it (corrected 2026-12-24, ADR-200). It never runs in CI or the deployment, and falls back to the heuristic verdict on error.
 Both are measured on the same labelled set.
 
 ## ADR-016 Observability and live feed (2026-12-01)
@@ -98,7 +98,7 @@ Verbatim copies from reuse-map sources, generated migrations, fixtures and eval 
 
 ## ADR-019 Deployment and environment assumptions (2026-12-01)
 
-Vercel hosts `apps/web` only, with Deployment Protection on. Its Neon data comes from the replay agent run through the in-process gateway and is labelled sample data. The gateway service runs in Docker Compose.
+(Superseded 2026-12-02 by the public read-only demo, ADR-222.) Vercel hosts `apps/web` only, with Deployment Protection on. Its Neon data comes from the replay agent run through the in-process gateway and is labelled sample data. The gateway service runs in Docker Compose.
 The deploy step waits for owner go-ahead (operating protocol). Assumed: Docker and the claude CLI exist locally; if either is missing the dependent task records a block.
 
 ## ADR-100 App role grants (2026-12-01)
@@ -456,3 +456,18 @@ Rejected: a Postgres counter table (the demo role must not write; a Vercel firew
 Context: demo mode must not reach an LLM provider, `claude-cli`, GitHub or any third party. `apps/web` has no model-backed feature: every page reads the recorded sample events that `mcpgw sample` replays into Postgres (flows 1 to 3, synthetic data). The model classifier and `claude-cli` live only in the gateway service, which is not deployed.
 Decision: `instrumentation.ts` replaces `globalThis.fetch` with a rejecting stub when `PUBLIC_DEMO=1`. Only `fetch` is stubbed; the source scan keeps provider SDKs and `child_process` out of the app, so no code path opens other sockets except the Postgres driver. A unit test fails if a fetch to Anthropic, OpenAI, GitHub or any host reaches the real function, and a source scan fails if `apps/web` references a provider, `child_process`, `claude-cli` or an external URL. The demo e2e asserts the browser makes no non-local request. No "unknown input" path exists because the web takes no free-text model input.
 Rejected: a replay-by-exact-input adapter in the web app, because there is nothing to replay into.
+
+## ADR-224 `verify --anchor-file` detects a full chain rewrite (2026-12-24)
+
+The hash is an unkeyed SHA-256 with a public genesis, so the table owner can disable the trigger, change a row and recompute every later hash. `mcpgw verify` alone reports such a chain as ok; the earlier claim that it catches this attacker was wrong.
+`verify --anchor-file <path>` compares the chain with the head saved by the last good run and then saves the new head. Without an anchor the output says `anchor=none`. Shutdown also logs its anchor.
+Limits: rows appended after the last saved head are not covered, the file must live where the database owner cannot write, and the first run trusts the chain it finds.
+Rejected: an HMAC chain, because the gateway and the web process would both hold the key and every stored hash would change.
+
+## ADR-225 The status tool returns the output of an executed call (2026-12-24)
+
+`gateway_approval_status` returned only a status, so an agent never got the result of an approved call. It now uses the library `approvalStatus`: wrapped, redacted output when executed, signal ids when quarantined, the reason when rejected or failed, `resultPurged` when the stored result is gone. Access stays limited to the key that made the request.
+
+## ADR-226 Login attempts are limited per account (2026-12-24)
+
+Ten attempts per minute per e-mail, in process memory, cleared by a successful login. A client address is not used because the app cannot know which proxy headers to trust. The cost is that someone can lock an account out for a minute at a time, and each web instance counts alone.

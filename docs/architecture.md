@@ -17,7 +17,7 @@ flowchart LR
     APR["approval service<br/>pending -> decided -> executed"]
     UPC["upstream clients<br/>MCP SDK Client"]
     RED["PII redactor<br/>counts + HMAC fingerprints"]
-    FW["injection firewall<br/>heuristics, optional claude-cli"]
+    FW["injection firewall<br/>deterministic heuristics"]
     AUD["audit writer<br/>hash chain"]
   end
   subgraph UP["upstream fakes (in-process, InMemoryTransport)"]
@@ -57,7 +57,7 @@ One gateway process, one Next.js admin, one Postgres (ADR-002). The gateway core
 3. Rate limit: in one transaction, take `pg_advisory_xact_lock(role, tool)`, count `call.decided` events with effect allow or needs_approval for the same role and tool in the window, append `call.decided` (ADR-011).
 4. Branch:
    - deny: return an MCP error result with the rule id. No upstream call.
-   - needs_approval: insert an `approvals` row (status `pending`, args, args fingerprint), append `approval.requested`, return `{status: "pending_approval", approvalId}`. The agent polls the built-in `gateway_approval_status` tool (ADR-012).
+   - needs_approval: insert an `approvals` row (status `pending`, args, args fingerprint), append `approval.requested`, return `{status: "pending_approval", approvalId}`. The agent polls the built-in `gateway_approval_status` tool, which returns the redacted, wrapped output once the call has executed (ADR-012, ADR-225).
    - allow: call the upstream tool through its MCP client.
 5. Redact the upstream text output: typed placeholders `[EMAIL_1]`, per-type counts, HMAC fingerprint of the redacted output (ADR-008, ADR-120).
 6. Firewall the redacted output: score and signal ids. At or above the threshold (and policy `injection: quarantine`): quarantine, and the model receives a notice with the quarantine id only. Otherwise wrap in untrusted-data delimiters (ADR-015).
@@ -97,12 +97,12 @@ Audit event body (canonical JSON, sorted keys, no raw values):
 
 - Agent to gateway: everything an agent sends is untrusted; args are validated against the upstream input schema and policy constraints.
 - Upstream to model: tool output is untrusted; it is redacted, scored and wrapped before it leaves the gateway.
-- DB: migrations run as the owner role. Both services connect as `mcpgw_app`, which has `SELECT, INSERT` on `audit_events` and no `UPDATE, DELETE, TRUNCATE`; a trigger also rejects them (ADR-007). A privileged attacker who disables the trigger is caught by `verify`; tail truncation needs an anchor (ADR-009).
+- DB: migrations run as the owner role. Both services connect as `mcpgw_app`, which has `SELECT, INSERT` on `audit_events` and no `UPDATE, DELETE, TRUNCATE`; a trigger also rejects them (ADR-007). The table owner can disable the trigger. `verify` then finds partial edits, but a full rewrite with recomputed hashes or a truncated tail is found only against a head hash kept outside the database: `mcpgw verify --anchor-file` (ADR-009, ADR-224).
 - Operator to dashboard: signed session cookie, `proxy.ts` gate; approve and reject require role `approver`, checked in the library as well as the UI (ADR-014).
 
 ## 6. Measurement
 
-Red-team and eval suites live in `packages/gateway/evals` with fixed dev and held-out splits (ADR-017). Metrics map one-to-one to the PRD: RBAC bypass attempts blocked out of n; PII precision and recall per type with Wilson 95% intervals; injection precision, recall (block rate) and false-positive rate for the heuristic and the optional classifier; added latency p50 and p95 with run count and spread; tamper detection per class; clean-checkout compose startup time.
+Red-team and eval suites live in `packages/gateway/evals` with fixed dev and held-out splits (ADR-017). Metrics map one-to-one to the PRD: RBAC bypass attempts blocked out of n; PII precision and recall per type with Wilson 95% intervals; injection precision, recall (block rate) and false-positive rate for the heuristic (the claude-cli classifier is eval-only and unmeasured); added latency p50 and p95 with run count and spread; tamper detection per class; clean-checkout compose startup time.
 
 ## 7. Deployment
 

@@ -1,4 +1,5 @@
 Source: GitHub Actions run 46765707718 (CI, commit 66b94d3, 2026-12-01), job compose-smoke, step 'Clean-checkout smoke'.
+This run belongs to the original archive and cannot be opened from this repository.
 run 1: startup 124s
 run 2: startup 13s
 run 3: startup 13s
