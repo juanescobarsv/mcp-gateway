@@ -1,4 +1,5 @@
 Source: GitHub Actions run 46765707718 (CI, commit 66b94d3, 2026-12-01), job verify, step 'Latency bench'.
+This run belongs to the original archive and cannot be opened from this repository.
 GitHub-hosted runner, Postgres 18 service. Informational, not gated (ADR-179).
 bench tool=tickets_list calls=500 runs=5 unit=ms (in-process gateway vs direct in-memory upstream, added = gateway - direct per percentile)
 run=1 concurrency=1 direct_p50=0.04 gateway_p50=3.66 added_p50=3.62 added_p95=5.95 upstream_p50=0.07 gateway_overhead_p50=2.19

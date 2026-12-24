@@ -1,5 +1,7 @@
 # Build log
 
+Note, 2026-12-24: commit hashes, run ids and PR numbers before 2026-12-07 belong to the original archive, not to this repository. See [pr-history.md](pr-history.md).
+
 ## 2026-12-01 Scaffold
 
 Monorepo (apps/web, packages/gateway, packages/shared) created from prds/06-mcp-gateway.md. Typecheck, lint, test and build pass. Neon project and protected Vercel project created.
@@ -41,3 +43,4 @@ T17 CI smoke (GitHub runner, PR 23 run 46745058519, 3 runs): startup 106s, 13s, 
 | release | v1.0.0-deploy | see PR | gate green on a19f00f (shared 33, web 123, gateway 335 tests; pii and injection dev evals pass); apps/web deployed to Vercel production with Deployment Protection (ssoProtection all); anonymous request redirected to Vercel login; bypass smoke: /login 200, approver login, /calls sample events, /audit chain verified (13 rows); tag v1.0.0 on a19f00f |
 | demo-1 | feat/demo-guard | 38 | PUBLIC_DEMO=1: proxy guard (deny by default, 403 demo_read_only, 413 body cap, per-IP limit), synthetic viewer session, banner, read-only DB role SQL, ADR-222; reviews found missing column grants and two untested guards, fixed |
 | demo-2 | feat/demo-egress | see PR | fetch stub in demo mode, source scan test, Playwright demo e2e (read flow, replay path, blocked mutation, DB role cannot write), ADR-223; suite with mode off green (web 173, e2e 13) |
+| audit | fix/audit-2026-12 | see PR | `mcpgw verify --anchor-file` and a full-rewrite test (ADR-224); executed approval output over MCP (ADR-225); redaction view covers approved calls; security headers and login limit; recorded feed no longer polls; claims, counts and dead references corrected |

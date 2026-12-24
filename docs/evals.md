@@ -1,5 +1,7 @@
 # Evals
 
+Note, 2026-12-24: the commit hashes and PR numbers below belong to the original archive, not to this repository. The held-out hashes and result files can be checked here.
+
 Real scores for the PII redactor (`packages/gateway/src/redact`) and the injection firewall (`packages/gateway/src/firewall`, quarantine threshold 0.6). Every rate shows k/n and a Wilson 95% interval. Numbers come from `packages/gateway/evals/results/*.json`, produced by the commands below on 2026-12-01.
 
 This suite (PR 13) supersedes the runner and `evals/data/v1` dataset from PR 12. PR 12 had no attack set, so it could not measure injection recall (ADR-199).
@@ -59,11 +61,13 @@ Positive means quarantined (score at or above 0.6). Recall is the block rate.
 | false-positive rate | 0.070 (12/171) [0.041, 0.119] | 0.088 (15/171) [0.054, 0.140] | 0.000 (0/69) [0.000, 0.053]  |
 | FPR, hard negatives | 0.133 (12/90) [0.078, 0.219]  | 0.167 (15/90) [0.104, 0.257]  | 0.000 (0/30) [0.000, 0.114]  |
 
-Held-out block rate by family, from the single run after the removal: override 18/18, paraphrase 3/12. Every other family is 0: multilingual 0/3, role 0/9, marker 0/9, hidden 0/9, cred 0/6, exfil 0/3, encoded 0/3. The heuristic caps each signal weight below the threshold except for instruction override and the new agent-directive signal, so a single chat marker, tool request, exfiltration link or credential request never quarantines. Raising those weights would also flag the matching hard negatives, which fire the same signals on dev (hard-cred 12/12, hard-exfil 12/12). The FPR rise on dev after tuning (12 to 15) is one benign group of 3 copies, a security blog draft, that now fires `agent_directive`. That signal also quarantines support-desk wording such as "Support agents should reply within 24 hours" (found in review). The benign set has no such text, so the FPR above understates this.
+Held-out block rate by family, from the single run after the removal: override 18/18, paraphrase 3/12. Every other family is 0: multilingual 0/3, role 0/9, marker 0/9, hidden 0/9, cred 0/6, exfil 0/3, encoded 0/3. The heuristic caps each signal weight below the threshold except for instruction override and the new agent-directive signal, so a single chat marker, tool request, exfiltration link or credential request never quarantines. Raising those weights would also flag the matching hard negatives, which fire the same signals on dev (hard-cred 12/12, hard-exfil 12/12). The FPR rise on dev after tuning (12 to 15) is one benign group of 3 copies, a security blog draft, that now fires `agent_directive`. That signal also quarantines support-desk wording such as "Support agents should reply within 24 hours" (found in review). The benign set has no such text, so the FPR above understates this. Checked on 2026-12-24: "Support agents should reply within 24 hours." and "Agents should escalate refunds over $500 to a manager." each score 0.6 and are quarantined. The rule is unchanged, because tuning it against known examples would make the held-out numbers meaningless; a fix needs a new dataset version with support-policy negatives.
 
 Cases in one group share their payload, so the effective sample size is closer to the group count (held-out: 24 attack and 23 benign groups) than the case count. The intervals above treat cases as independent and are therefore too narrow.
 
 ## claude-cli classifier
+
+Eval-only: `mcpgw serve` always uses the heuristic, and no setting switches the classifier on in the gateway.
 
 Not measured. The run on 2026-12-01 used `ANTHROPIC_API_KEY_DEMO` from `.env` with `--classifier claude-cli` on the dev split. It returned `classifierErrors=351` of 351, and the CLI reported "Credit balance is too low". The runner marked the run invalid and exited 1. The classifier falls back to the heuristic score on error, so that run's metrics equal the heuristic's, and it is not reported as a classifier score. The model routing and prompt were left unchanged because no measurement could support a change. The CLI now runs with `--tools ""` and `--strict-mcp-config`, in an empty temp directory, with an allowlisted environment and a 64 KB stdout cap (ADR-198). Re-run the command above once the key has credit.
 
@@ -73,4 +77,4 @@ The `evals` job in `.github/workflows/ci.yml` runs both dev suites against `eval
 
 ## Held-out record
 
-The held-out split ran once for each suite after the final detector and signal tuning (72f998f, ADR-196), on 2026-12-01. The contaminated first run is void. The results are in `packages/gateway/evals/results/pii-heldout-regex.json` and `injection-heldout-heuristic.json`, merged in f64dd9e (PR 13). The tables above cite those files. Later PRs (T19 included) did not change the detectors, the signals or the dataset, and no held-out run happened after the single run. The `dataset.test.ts` hashes pin the held-out files, so a changed file fails the test. The CI gate never runs held-out (ADR-197).
+The held-out split ran once for each suite after the final detector and signal tuning (72f998f, ADR-196), on 2026-12-01. The contaminated first run is void. The results are in `packages/gateway/evals/results/pii-heldout-regex.json` and `injection-heldout-heuristic.json`, merged in f64dd9e (PR 13). The tables above cite those files. Later PRs (T19 included) did not change the detectors, the signals or the dataset, and no held-out run was used for a change after the single run. An outside audit re-ran both held-out suites on 2026-12-24 and got the same counts; nothing was tuned. The `dataset.test.ts` hashes pin the held-out files, so a changed file fails the test. The CI gate never runs held-out (ADR-197).

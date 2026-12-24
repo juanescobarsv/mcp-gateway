@@ -1,6 +1,6 @@
 # MCP Gateway
 
-> A Model Context Protocol (MCP) gateway between AI agents and company tools: role-based tool policy, human approval for risky tools, PII redaction, prompt-injection quarantine and a hash-chained audit trail. Public repository; live demo (read-only, recorded data): https://mcp-gateway-kappa.vercel.app/audit; synthetic data. Status: scaffold (v0.1.0).
+> A Model Context Protocol (MCP) gateway between AI agents and company tools: role-based tool policy, human approval for risky tools, PII redaction, prompt-injection quarantine and a hash-chained audit trail. Public repository; live demo (read-only, recorded data): https://mcp-gateway-kappa.vercel.app/audit; synthetic data. Status: v1.0.0.
 Portfolio with all projects: https://juanescobar.vercel.app
 
 ## Stack
@@ -10,4 +10,6 @@ TypeScript strict, Node, @modelcontextprotocol/sdk, Next.js 16 (admin dashboard)
 - packages/gateway: gateway service (MCP server to agents, MCP client to upstream tools)
 - packages/shared: Zod schemas shared by gateway and web
 - apps/web: admin dashboard (Precision Console design)
+- docs/architecture.md: system, call pipeline, trust boundaries
+- docs/evals.md: datasets, measured results and limits
 - docs/prd.md: product requirements

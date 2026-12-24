@@ -1,5 +1,7 @@
 # Post-merge security review: T11, T12, T14, T16
 
+Note, 2026-12-24: hashes and PR numbers refer to the original archive. Item 6 is fixed (ADR-225). The repository is public since 2026-12-02.
+
 Reviewed main at `1e48c29` on 2026-12-01. Scope: PR #15 (`315db62`), #14 (`6c0688c`), #18 (`15b870e`), #20 (`2d29d7d`).
 Method: code read, 30 guard mutations on a scratch export, 9 live probes against a real HTTP gateway on a throwaway Postgres 18.7. No repository code was changed.
 

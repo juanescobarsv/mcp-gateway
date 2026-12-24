@@ -241,9 +241,9 @@ Acceptance:
 
 ### T19 README, metrics, protected deploy
 
-Scope: README (no role or certification names) with quick start, the 60 s demo script, architecture link and a metrics table generated from results files; one held-out eval run recorded in `docs/evals.md`; Neon sample data from the replay agent through the in-process gateway; Vercel deploy of `apps/web` after owner go-ahead (ADR-019).
+Scope: README with quick start, the 60 s demo script, architecture link and a metrics table generated from results files; one held-out eval run recorded in `docs/evals.md`; Neon sample data from the replay agent through the in-process gateway; Vercel deploy of `apps/web` after owner go-ahead (ADR-019).
 Acceptance:
 - Every README metric cites a results file and run date, with n and interval or spread.
 - The held-out split ran exactly once and its result is recorded.
-- An unauthenticated `curl` to the deployment gets Vercel's protection response; `gh repo view --json visibility` returns `PRIVATE`.
+- An unauthenticated `curl` to the deployment gets Vercel's protection response. (Superseded 2026-12-02: the repository and a read-only demo are public, ADR-222.)
 - The compose smoke passes on the final main.
