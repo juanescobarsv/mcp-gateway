@@ -271,6 +271,43 @@ describe.skipIf(!dbAvailable)("MCP server on Postgres", () => {
   );
 
   it(
+    "returns the wrapped output of an executed call to the key that asked for it",
+    async () => {
+      const [operator] = await t.owner.db
+        .insert(schema.operators)
+        .values({ email: "status-approver@example.invalid", passwordHash: "x", role: "approver" })
+        .returning();
+      const owner = await connect(tokens.billing);
+      const pending = await owner.callTool({
+        name: "billing_refund",
+        arguments: { customer_id: "3", amount: 7 },
+      });
+      const { approval_id } = JSON.parse(textOf(pending)) as { approval_id: string };
+      await gw.decideApproval({
+        id: approval_id,
+        operatorId: operator?.id ?? "",
+        decision: "approve",
+      });
+      const ask = async () =>
+        JSON.parse(
+          textOf(
+            await owner.callTool({ name: "gateway_approval_status", arguments: { approval_id } }),
+          ),
+        ) as Record<string, unknown>;
+      const done = await ask();
+      expect(done.status).toBe("executed");
+      expect(done.content).toContain("refunded 7");
+      expect(done.content).toMatch(/untrusted/i);
+      await t.owner.db
+        .delete(schema.toolResults)
+        .where(eq(schema.toolResults.approvalId, approval_id));
+      expect(await ask()).toMatchObject({ status: "executed", resultPurged: true });
+      await owner.close();
+    },
+    TIMEOUT,
+  );
+
+  it(
     "reports a lapsed pending approval as expired",
     async () => {
       const owner = await connect(tokens.billing);

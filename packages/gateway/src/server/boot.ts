@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { schema, type Db } from "@mcpgw/shared";
-import { append } from "../audit/chain.js";
+import { append, type AuditRef } from "../audit/chain.js";
 import type { PolicyFile } from "../policy/index.js";
 
 const SYSTEM = { type: "operator", operatorId: "system" } as const;
@@ -28,8 +28,8 @@ export async function bootstrapPolicy(db: Db, policy: PolicyFile, sha: string): 
   });
 }
 
-export async function appendAnchor(db: Db): Promise<void> {
-  await db.transaction((tx) =>
+export async function appendAnchor(db: Db): Promise<AuditRef> {
+  return db.transaction((tx) =>
     append(tx, { v: 1, kind: "anchor", at: new Date().toISOString(), actor: SYSTEM }),
   );
 }

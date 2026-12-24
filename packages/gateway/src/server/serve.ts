@@ -43,7 +43,7 @@ export async function serve(env: NodeJS.ProcessEnv): Promise<number> {
   });
   server.close();
   server.closeAllConnections();
-  await appendAnchor(db);
+  logger.info("audit anchor", { ...(await appendAnchor(db)) });
   await gateway.close();
   await pool.end();
   return 0;
