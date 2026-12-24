@@ -2,7 +2,6 @@
 slug: mcp-gateway
 title: MCP Gateway
 repo_layout: monorepo
-target_roles: [AI Platform Engineer, Forward Deployed Engineer, Solutions Architect]   # internal only; NEVER name roles or certifications in the README or docs
 showcases: [mcp, governance, rbac, pii-redaction, prompt-injection-defense, audit-trail, human-approval, docker-deployment]
 status: ready
 ---
@@ -32,7 +31,4 @@ RBAC bypass attempts blocked (n tried); PII recall and precision on a labelled c
 Support role reads a ticket, a refund is denied; billing role requests a refund, approve it in the dashboard; show redaction and a verified audit chain.
 
 ## Constraints
-Private repo, protected deployment, subscription only, synthetic data, no external services, Precision Console design system.
-
-## Interview talking points
-Where governance belongs (gateway versus each tool); defense in depth for prompt injection; tamper-evident logging; approval workflows for irreversible actions.
+Synthetic data, no external services, Precision Console design system.
