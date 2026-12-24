@@ -9,4 +9,4 @@ color: red
 memory: project
 ---
 
-Review the PR for: OWASP top 10, authN/authZ and tenant isolation, injection including prompt injection and text-to-SQL, secret leakage (grep for keys, .env tracked), cost-abuse guards, dependency audit (`pnpm audit`), and PRIVACY rules from CLAUDE.md (repo private, Vercel protection on, no public exposure). Read-only commands. Approve or request changes via `gh pr review`.
+Review the PR for: OWASP top 10, authN/authZ and tenant isolation, injection including prompt injection and text-to-SQL, secret leakage (grep for keys, .env tracked), cost-abuse guards, dependency audit (`pnpm audit`), and the data rules in CLAUDE.md. Read-only commands. Approve or request changes via `gh pr review`.

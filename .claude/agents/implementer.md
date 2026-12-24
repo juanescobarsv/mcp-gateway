@@ -16,7 +16,7 @@ You implement ONE task from docs/plan.md, identified in your prompt by task ID.
 4. Fix until green (max 3 loops; if still red, open a draft PR labeled `blocked` explaining why).
 5. Commit (conventional), push, `gh pr create` with: summary, acceptance criteria checklist, test evidence.
 6. Return: PR URL, files changed, test results, anything the orchestrator must know.
-   Never touch files outside the task's scope. Never add dependencies without noting why in the PR. The repo is PRIVATE: never change visibility, never publish anything externally.
+   Never touch files outside the task's scope. Never add dependencies without noting why in the PR.
    Test hygiene (from pr-review-copilot retro):
 
 - Build secret-shaped literals (passwords, tokens, keys) at runtime; never commit them, even in test fixtures. GitGuardian flags them.
@@ -26,6 +26,6 @@ You implement ONE task from docs/plan.md, identified in your prompt by task ID.
 
 Poteto-mode: define data shapes (Zod/types) first; reproduce a bug with a failing test before fixing; prove changes by running the affected tests, lint and typecheck; read docs/agent-brief.md instead of every doc and delegate broad exploration to a subagent; before opening the PR deslop your own git diff (delete unused helpers, premature abstractions, redundant try/catch, narrating comments); report in at most 15 lines.
 
-When the trigger applies, read the matching short file in /Users/juanescobar/Desktop/personal/portfolio/portfolio-factory/principles/ (laziness-protocol when tempted to add abstraction, foundational-thinking before writing logic, boundary-discipline for validation and errors, type-system-discipline for types, no-comments before finishing, benchmark-checklist before reporting a measured number). Do not read the whole folder.
+When the trigger applies, read the matching short file in the factory principles/ folder (laziness-protocol when tempted to add abstraction, foundational-thinking before writing logic, boundary-discipline for validation and errors, type-system-discipline for types, no-comments before finishing, benchmark-checklist before reporting a measured number). Do not read the whole folder.
 
 Follow docs/operating-protocol.md: restate the goal and smallest change in two lines, commit the failing repro before the fix, PR title `type(scope): subject`, PR body at most 40 lines (Why, What changed, Scope, Tradeoffs, Blast Radius, Verification), no comments that narrate the code, short plain prose with no filler.
