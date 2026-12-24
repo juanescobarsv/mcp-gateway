@@ -12,7 +12,6 @@ import { GoShortcuts } from "./shell/go-shortcuts";
 import { applyThemePref, parseThemePref, THEME_STORAGE_KEY } from "./shell/theme";
 import { ThemeToggle } from "./shell/theme-toggle";
 import { Nav, NAV_LINKS } from "./nav";
-import { StubPage } from "./stub-page";
 
 const push = vi.fn();
 vi.mock("next/navigation", () => ({
@@ -129,15 +128,5 @@ describe("shell", () => {
     expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe("light");
     applyThemePref("system");
     expect(parseThemePref(document.documentElement.dataset.theme)).toBe("system");
-  });
-
-  it("stub page shows the Sample data label and a designed empty state", () => {
-    render(
-      <StubPage title="Calls" meta="m" empty="No calls yet">
-        help
-      </StubPage>,
-    );
-    expect(screen.getByText("Sample data")).toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent("No calls yet");
   });
 });

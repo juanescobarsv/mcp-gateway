@@ -1,10 +1,9 @@
 import { DEMO_ERROR } from "./demo";
+import { overLimit } from "./rate-limit";
 
 export const MAX_BODY_BYTES = 1024;
-export const WINDOW_MS = 60_000;
 export const LIMIT_DEFAULT = 120;
 export const LIMIT_HEAVY = 10;
-const MAX_TRACKED = 10_000;
 
 /** Every route a demo visitor may read. Anything not listed is refused (deny by default). */
 const READ_PATHS: readonly RegExp[] = [
@@ -28,26 +27,6 @@ export interface GuardInput {
 export type GuardResult =
   | { allow: true }
   | { allow: false; status: 403 | 404 | 413 | 429; error: string; retryAfter?: number };
-
-const hits = new Map<string, { start: number; count: number }>();
-
-export function resetLimiter(): void {
-  hits.clear();
-}
-
-function overLimit(key: string, limit: number, now: number): number | null {
-  if (hits.size >= MAX_TRACKED) {
-    for (const [k, v] of hits) if (now - v.start >= WINDOW_MS) hits.delete(k);
-    if (hits.size >= MAX_TRACKED) hits.clear();
-  }
-  const entry = hits.get(key);
-  if (!entry || now - entry.start >= WINDOW_MS) {
-    hits.set(key, { start: now, count: 1 });
-    return null;
-  }
-  entry.count += 1;
-  return entry.count > limit ? Math.ceil((entry.start + WINDOW_MS - now) / 1000) : null;
-}
 
 export function demoGuard(input: GuardInput): GuardResult {
   const { method, pathname, contentLength, ip, now = Date.now() } = input;

@@ -36,7 +36,7 @@ export function EventDetail({ event: e, actions }: { event: AuditDetail; actions
     ],
     ["Injection", <InjectionPill key="i" verdict={e.injection} />],
     ["Signals", <Mono key="s" value={e.injection?.signals.join(", ") || null} />],
-    ["Latency ms", <Mono key="l" value={e.latencyMs} />],
+    ["Latency ms", <Mono key="l" value={e.latencyMs?.toFixed(1) ?? null} />],
     ["Policy version", <Mono key="pv" value={e.policyVersion} />],
     ["Policy sha", <Mono key="ps" value={e.policySha} />],
     ["Prev hash", <Mono key="ph" value={e.prevHash} />],

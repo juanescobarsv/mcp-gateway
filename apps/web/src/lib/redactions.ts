@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import {
   AuditBodySchema,
   type AuditBody,
@@ -55,6 +55,11 @@ export function splitPlaceholders(text: string): TextPart[] {
 
 const LIST_LIMIT = 100;
 
+/** A refused approval also stores a row (its refusal text), but no tool ran. */
+const ranATool = or(isNull(schema.toolResults.approvalId), eq(schema.approvals.status, "executed"));
+
+const eventKey = (r: { approvalId?: string | null; traceId: string }) => r.approvalId ?? r.traceId;
+
 interface Completed {
   seq: number;
   body: AuditBody;
@@ -70,49 +75,61 @@ function parseBody(raw: string): AuditBody | null {
 }
 
 async function completedEvents(db: Db, traceIds: string[]): Promise<Map<string, Completed>> {
-  const byTrace = new Map<string, Completed>();
-  if (traceIds.length === 0) return byTrace;
+  const byCall = new Map<string, Completed>();
+  if (traceIds.length === 0) return byCall;
   const rows = await db
     .select({ seq: schema.auditEvents.seq, body: schema.auditEvents.body })
     .from(schema.auditEvents)
     .where(
       and(
-        eq(schema.auditEvents.kind, "call.completed"),
+        inArray(schema.auditEvents.kind, ["call.completed", "approval.executed"]),
         inArray(sql<string>`${schema.auditEvents.payload}->>'traceId'`, traceIds),
       ),
     )
     .orderBy(schema.auditEvents.seq);
   for (const row of rows) {
     const body = parseBody(row.body);
-    if (body?.traceId && !byTrace.has(body.traceId))
-      byTrace.set(body.traceId, { seq: row.seq, body });
+    if (!body?.traceId) continue;
+    const key = eventKey({ approvalId: body.approvalId, traceId: body.traceId });
+    if (!byCall.has(key)) byCall.set(key, { seq: row.seq, body });
   }
-  return byTrace;
+  return byCall;
 }
 
 export async function listRedactions(db: Db): Promise<RedactionSummary[]> {
   const results = await db
     .select({
       id: schema.toolResults.id,
+      approvalId: schema.toolResults.approvalId,
       traceId: schema.toolResults.traceId,
       createdAt: schema.toolResults.createdAt,
       quarantined: schema.toolResults.quarantined,
       signalIds: schema.toolResults.signalIds,
     })
     .from(schema.toolResults)
+    .leftJoin(schema.approvals, eq(schema.approvals.id, schema.toolResults.approvalId))
+    .where(ranATool)
     .orderBy(desc(schema.toolResults.createdAt))
     .limit(LIST_LIMIT);
   const events = await completedEvents(
     db,
     results.map((r) => r.traceId),
   );
-  return results.map((r) => ({ ...r, counts: events.get(r.traceId)?.body.redactions ?? null }));
+  return results.map(({ approvalId, ...r }) => ({
+    ...r,
+    counts: events.get(eventKey({ approvalId, traceId: r.traceId }))?.body.redactions ?? null,
+  }));
 }
 
 export async function getRedaction(db: Db, id: string): Promise<RedactionDetail | null> {
-  const [row] = await db.select().from(schema.toolResults).where(eq(schema.toolResults.id, id));
-  if (!row) return null;
-  const event = (await completedEvents(db, [row.traceId])).get(row.traceId);
+  const [found] = await db
+    .select({ row: schema.toolResults })
+    .from(schema.toolResults)
+    .leftJoin(schema.approvals, eq(schema.approvals.id, schema.toolResults.approvalId))
+    .where(and(eq(schema.toolResults.id, id), ranATool));
+  if (!found) return null;
+  const { row } = found;
+  const event = (await completedEvents(db, [row.traceId])).get(eventKey(row));
   return {
     id: row.id,
     traceId: row.traceId,

@@ -1,6 +1,8 @@
-import type { Db } from "@mcpgw/shared";
-import { describe, expect, it } from "vitest";
-import { listRedactions, splitPlaceholders } from "./redactions";
+import { append } from "@mcpgw/gateway/audit";
+import { schema, type AuditBody, type Db } from "@mcpgw/shared";
+import { createTestDb, dbAvailable, type TestDb } from "@mcpgw/test-db";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { getRedaction, listRedactions, splitPlaceholders } from "./redactions";
 
 describe("splitPlaceholders", () => {
   it("marks every placeholder and keeps the text between them", () => {
@@ -50,6 +52,7 @@ describe("listRedactions", () => {
         const first = call++ === 0;
         const chain: Record<string, unknown> = {
           from: () => chain,
+          leftJoin: () => chain,
           where: () => chain,
           orderBy: () => (first ? chain : Promise.resolve(events)),
           limit: () => Promise.resolve(results),
@@ -68,5 +71,62 @@ describe("listRedactions", () => {
       ]),
     );
     expect(rows.map((r) => r.counts?.email ?? null)).toEqual([3, null, null]);
+  });
+});
+
+describe.skipIf(!dbAvailable)("approved and refused calls on Postgres", () => {
+  let t: TestDb;
+  beforeAll(async () => {
+    t = await createTestDb();
+  }, 120_000);
+  afterAll(() => t.drop(), 30_000);
+
+  it("shows the audit data of an executed approval and leaves refusals out", async () => {
+    const { db } = t.owner;
+    const [key] = await db
+      .insert(schema.agentKeys)
+      .values({ label: "redactions-test", role: "billing", tokenHash: "redactions-test" })
+      .returning();
+    const store = async (status: "executed" | "rejected") => {
+      const [approval] = await db
+        .insert(schema.approvals)
+        .values({
+          agentKeyId: key!.id,
+          tool: "billing_refund",
+          args: {},
+          ruleId: "r",
+          traceId: "shared-trace",
+          status,
+          expiresAt: new Date(),
+        })
+        .returning();
+      const [result] = await db
+        .insert(schema.toolResults)
+        .values({ approvalId: approval!.id, traceId: "shared-trace", output: status })
+        .returning();
+      return { approvalId: approval!.id, id: result!.id };
+    };
+    const refused = await store("rejected");
+    const ran = await store("executed");
+    const body: AuditBody = {
+      v: 1,
+      kind: "approval.executed",
+      at: "2026-12-01T10:00:00.000Z",
+      traceId: "shared-trace",
+      actor: { type: "operator", operatorId: "op" },
+      tool: "billing_refund",
+      approvalId: ran.approvalId,
+      outputFp: "a".repeat(64),
+      redactions: { email: 1, phone: 0, ssn: 0, card: 0, apiKey: 0 },
+    };
+    const { seq } = await db.transaction((tx) => append(tx, body));
+
+    expect(await listRedactions(db)).toMatchObject([{ id: ran.id, counts: { email: 1 } }]);
+    expect(await getRedaction(db, ran.id)).toMatchObject({
+      auditSeq: seq,
+      tool: "billing_refund",
+      outputFp: body.outputFp,
+    });
+    expect(await getRedaction(db, refused.id)).toBeNull();
   });
 });

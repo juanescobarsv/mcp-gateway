@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import { LIMIT_DEFAULT, LIMIT_HEAVY, MAX_BODY_BYTES, demoGuard, resetLimiter } from "./demo-guard";
+import { LIMIT_DEFAULT, LIMIT_HEAVY, MAX_BODY_BYTES, demoGuard } from "./demo-guard";
+import { resetLimiter } from "./rate-limit";
 import { assertWritable, DemoReadOnlyError, isDemo } from "./demo";
 import { proxy } from "@/proxy";
 

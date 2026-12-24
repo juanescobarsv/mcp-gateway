@@ -7,6 +7,7 @@ import { z } from "zod";
 import { hashPassword, schema, verifyPassword } from "@mcpgw/shared";
 import { assertWritable } from "./demo";
 import { getDb } from "./db";
+import { clearHits, overLimit } from "./rate-limit";
 import {
   SESSION_COOKIE,
   SESSION_TTL_SECONDS,
@@ -20,6 +21,8 @@ const LoginSchema = z.object({
   password: z.string().min(1).max(256),
 });
 
+const LOGIN_ATTEMPTS_PER_MINUTE = 10;
+
 const dummyHash = hashPassword("unknown-operator");
 
 export interface LoginState {
@@ -30,6 +33,10 @@ export async function login(_prev: LoginState, form: FormData): Promise<LoginSta
   assertWritable();
   const parsed = LoginSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { error: "Enter a valid email and password." };
+  const attemptKey = `login:${parsed.data.email}`;
+  if (overLimit(attemptKey, LOGIN_ATTEMPTS_PER_MINUTE) !== null) {
+    return { error: "Too many attempts. Try again in a minute." };
+  }
   const [operator] = await getDb()
     .select()
     .from(schema.operators)
@@ -40,6 +47,7 @@ export async function login(_prev: LoginState, form: FormData): Promise<LoginSta
     operator?.passwordHash ?? (await dummyHash),
   );
   if (!operator || !ok) return { error: "Email or password is incorrect." };
+  clearHits(attemptKey);
   const token = signSession(
     {
       sub: operator.id,

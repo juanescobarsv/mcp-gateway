@@ -3,7 +3,7 @@ import type { AuditDetail } from "@/lib/audit-rows";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { Panel } from "@/components/ui/panel";
 import { buttonClass, EmptyState } from "@/components/ui/states";
-import { EffectPill, timeOf } from "./cells";
+import { ActorId, EffectPill, timeOf } from "./cells";
 
 export const auditHref = (params: { before?: number | null; event?: number }): string => {
   const q = new URLSearchParams();
@@ -32,7 +32,7 @@ export function AuditTable({
       cell: (r) => <span className="font-mono tabular-nums">{timeOf(r.at)}</span>,
     },
     { key: "kind", header: "Kind", cell: (r) => <span className="font-mono">{r.kind}</span> },
-    { key: "actor", header: "Actor", cell: (r) => <span className="font-mono">{r.agent}</span> },
+    { key: "actor", header: "Actor", cell: (r) => <ActorId id={r.agent} /> },
     {
       key: "tool",
       header: "Tool",

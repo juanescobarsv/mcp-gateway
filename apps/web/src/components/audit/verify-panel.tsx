@@ -45,7 +45,10 @@ export function VerifyPanel({
     >
       <div aria-live="polite" className="text-sm">
         {state.kind === "idle" ? (
-          <p className="text-fg-2">Recomputes every hash from the genesis row.</p>
+          <p className="text-fg-2">
+            Recomputes every hash from the genesis row. Finding a rewrite of the whole chain also
+            needs the CLI and a head hash kept outside the database.
+          </p>
         ) : null}
         {state.kind === "error" ? (
           <ErrorState title="Verification failed to run">Try again.</ErrorState>

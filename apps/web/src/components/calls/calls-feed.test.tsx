@@ -39,6 +39,22 @@ describe("CallsFeed", () => {
     expect(live()).toHaveTextContent("2 shown");
   });
 
+  it("does not poll when the feed is recorded", async () => {
+    const fetchAfter = vi.fn().mockResolvedValue([]);
+    render(<CallsFeed initial={[row(1)]} fetchAfter={fetchAfter} live={false} />);
+    await tick(10_000);
+    expect(fetchAfter).not.toHaveBeenCalled();
+  });
+
+  it("shortens agent key ids and rounds latency", () => {
+    const agent = "0f8fad5b-d9cb-469f-a165-70867728950e";
+    render(
+      <CallsFeed initial={[row(1, { agent, latencyMs: 1308.828791 })]} fetchAfter={vi.fn()} />,
+    );
+    expect(screen.getByText("0f8fad5b")).toHaveAttribute("title", agent);
+    expect(screen.getByText("1308.8")).toBeInTheDocument();
+  });
+
   it("renders the columns for an initial row with counts only", () => {
     render(<CallsFeed initial={[row(1)]} fetchAfter={vi.fn()} />);
     const table = screen.getByRole("table");
