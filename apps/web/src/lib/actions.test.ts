@@ -61,6 +61,16 @@ describe("login action", () => {
     expect(set).not.toHaveBeenCalled();
   });
 
+  it("stops checking passwords after 10 failed attempts on one account", async () => {
+    limit.mockResolvedValue([]);
+    const { login } = await import("./actions");
+    const attempt = (email: string) => login({ error: null }, form(email, "x"));
+    for (let i = 0; i < 10; i++) expect((await attempt("target@b.c")).error).toMatch(/incorrect/);
+    expect((await attempt("target@b.c")).error).toMatch(/Too many/);
+    expect(verifyPassword).toHaveBeenCalledTimes(10);
+    expect((await attempt("other@b.c")).error).toMatch(/incorrect/);
+  });
+
   it("sets the cookie for a valid operator", async () => {
     limit.mockResolvedValue([{ id: "1", email: "a@b.c", passwordHash: "h", role: "approver" }]);
     verifyPassword.mockResolvedValueOnce(true);

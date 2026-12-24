@@ -8,6 +8,7 @@ import { ErrorState } from "@/components/ui/states";
 import { listLatestCalls } from "@/lib/audit-queries";
 import { requireOperator } from "@/lib/auth";
 import { getDb } from "@/lib/db";
+import { isDemo } from "@/lib/demo";
 
 async function CallsContent() {
   await requireOperator();
@@ -19,7 +20,7 @@ async function CallsContent() {
       </ErrorState>
     );
   }
-  return <CallsFeed initial={initial} />;
+  return <CallsFeed initial={initial} live={!isDemo()} />;
 }
 
 export const metadata: Metadata = { title: "Calls" };
@@ -29,7 +30,11 @@ export default function CallsPage() {
     <PageBody>
       <PageHeader
         title="Calls"
-        meta="Live tool calls through the gateway, refreshed every 2 seconds"
+        meta={
+          isDemo()
+            ? "Recorded tool calls from the scripted sample flows"
+            : "Live tool calls through the gateway, refreshed every 2 seconds"
+        }
       />
       <Suspense fallback={<Skeleton label="Loading calls" className="h-96" />}>
         <CallsContent />

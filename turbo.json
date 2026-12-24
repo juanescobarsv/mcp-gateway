@@ -6,7 +6,7 @@
       "dependsOn": ["^build"],
       "outputs": [".next/**", "!.next/cache/**", "dist/**"],
       "passThroughEnv": ["DATABASE_URL"],
-      "env": ["PUBLIC_DEMO"]
+      "env": ["PUBLIC_DEMO", "BUILD_STANDALONE"]
     },
     "typecheck": {
       "dependsOn": ["^build"]

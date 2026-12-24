@@ -3,7 +3,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Decision } from "@mcpgw/shared";
 import type { CallRow } from "@/lib/audit-rows";
-import { EffectPill, InjectionPill, RedactionCell, timeOf } from "@/components/audit/cells";
+import {
+  ActorId,
+  EffectPill,
+  InjectionPill,
+  RedactionCell,
+  timeOf,
+} from "@/components/audit/cells";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { Panel } from "@/components/ui/panel";
 import { EmptyState, ErrorState } from "@/components/ui/states";
@@ -35,7 +41,7 @@ const COLUMNS: readonly Column<CallRow>[] = [
     header: "Time",
     cell: (r) => <span className="font-mono tabular-nums">{timeOf(r.at)}</span>,
   },
-  { key: "agent", header: "Agent", cell: (r) => mono(r.agent) },
+  { key: "agent", header: "Agent", cell: (r) => <ActorId id={r.agent} /> },
   { key: "role", header: "Role", cell: (r) => r.role ?? "-" },
   { key: "tool", header: "Tool", cell: (r) => mono(r.tool) },
   { key: "effect", header: "Effect", cell: (r) => <EffectPill effect={r.effect} /> },
@@ -47,7 +53,12 @@ const COLUMNS: readonly Column<CallRow>[] = [
     cell: (r) => <RedactionCell counts={r.redactions} />,
   },
   { key: "injection", header: "Injection", cell: (r) => <InjectionPill verdict={r.injection} /> },
-  { key: "latency", header: "Latency ms", numeric: true, cell: (r) => r.latencyMs ?? "-" },
+  {
+    key: "latency",
+    header: "Latency ms",
+    numeric: true,
+    cell: (r) => r.latencyMs?.toFixed(1) ?? "-",
+  },
 ];
 
 const SELECT =
@@ -57,10 +68,12 @@ export function CallsFeed({
   initial,
   fetchAfter = fetchCallsAfter,
   intervalMs = POLL_MS,
+  live = true,
 }: {
   initial: CallRow[];
   fetchAfter?: (after: number) => Promise<CallRow[]>;
   intervalMs?: number;
+  live?: boolean;
 }) {
   const [rows, setRows] = useState(initial);
   const [failed, setFailed] = useState(false);
@@ -70,12 +83,13 @@ export function CallsFeed({
   const cursor = useRef(initial.at(-1)?.seq ?? 0);
 
   useEffect(() => {
-    let live = true;
+    if (!live) return;
+    let mounted = true;
     let timer: ReturnType<typeof setTimeout>;
     const tick = async () => {
       try {
         const fresh = await fetchAfter(cursor.current);
-        if (!live) return;
+        if (!mounted) return;
         setFailed(false);
         const unseen = fresh.filter((r) => r.seq > cursor.current);
         if (unseen.length > 0) {
@@ -83,21 +97,21 @@ export function CallsFeed({
           setRows((prev) => [...prev, ...unseen].slice(-MAX_ROWS));
         }
       } catch (error) {
-        if (!live) return;
+        if (!mounted) return;
         if (error instanceof SessionExpiredError) {
           setExpired(true);
           return;
         }
         setFailed(true);
       }
-      if (live) timer = setTimeout(() => void tick(), intervalMs);
+      if (mounted) timer = setTimeout(() => void tick(), intervalMs);
     };
     timer = setTimeout(() => void tick(), intervalMs);
     return () => {
-      live = false;
+      mounted = false;
       clearTimeout(timer);
     };
-  }, [fetchAfter, intervalMs]);
+  }, [fetchAfter, intervalMs, live]);
 
   const roles = useMemo(
     () => [...new Set(rows.flatMap((r) => (r.role ? [r.role] : [])))].sort(),

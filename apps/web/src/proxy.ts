@@ -16,7 +16,8 @@ function demoProxy(request: NextRequest) {
       "unknown",
   });
   if (!verdict.allow) {
-    const isPage = (request.method === "GET" || request.method === "HEAD") && !pathname.startsWith("/api/");
+    const isPage =
+      (request.method === "GET" || request.method === "HEAD") && !pathname.startsWith("/api/");
     if (verdict.status === 404 && isPage) {
       return NextResponse.rewrite(new URL("/not-found-demo", request.url), { status: 404 });
     }
@@ -44,5 +45,7 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!opengraph-image$|_next/static/|_next/image$|favicon\\.ico$).*)"],
+  matcher: [
+    "/((?!opengraph-image$|_next/static/|_next/image$|favicon\\.ico$|robots\\.txt$|sitemap\\.xml$).*)",
+  ],
 };

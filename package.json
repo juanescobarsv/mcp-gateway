@@ -1,6 +1,6 @@
 {
   "name": "mcp-gateway",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Model Context Protocol (MCP) gateway that enforces role-based tool policy, human approval, PII redaction, prompt-injection quarantine and a hash-chained audit trail between AI agents and company tools.",
   "keywords": [
     "model-context-protocol",

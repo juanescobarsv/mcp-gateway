@@ -6,6 +6,14 @@ export const redactionTotal = (r: RedactionCounts): number =>
 
 export const timeOf = (iso: string): string => iso.slice(11, 19);
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f-]{27}$/;
+
+export const ActorId = ({ id }: { id: string }) => (
+  <span className="font-mono" title={id}>
+    {UUID.test(id) ? id.slice(0, 8) : id}
+  </span>
+);
+
 const dash = <span className="text-fg-3">-</span>;
 
 export function EffectPill({ effect }: { effect: Decision | null }) {

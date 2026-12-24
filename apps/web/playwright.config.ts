@@ -1,6 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const port = 3106;
+const port = Number(process.env.E2E_WEB_PORT ?? 3106);
 const baseURL = `http://127.0.0.1:${port}`;
 const gatewayPort = Number(process.env.GATEWAY_PORT ?? 8787);
 

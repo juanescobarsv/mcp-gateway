@@ -13,6 +13,8 @@ describe("proxy matcher", () => {
     expect(gated("/_next/image")).toBe(false);
     expect(gated("/favicon.ico")).toBe(false);
     expect(gated("/opengraph-image")).toBe(false);
+    expect(gated("/robots.txt")).toBe(false);
+    expect(gated("/sitemap.xml")).toBe(false);
   });
 
   it("gates look-alike paths and app pages", () => {

@@ -1,6 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const port = 3107;
+const port = Number(process.env.E2E_WEB_PORT ?? 3107);
 const baseURL = `http://127.0.0.1:${port}`;
 const roPassword = process.env.DEMO_RO_PASSWORD ?? "demo-ro-e2e";
 
