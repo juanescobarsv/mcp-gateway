@@ -486,15 +486,13 @@ describe.skipIf(!dbAvailable)("MCP server on Postgres", () => {
   it(
     "writes an anchor and exits 0 on SIGTERM when run as mcpgw serve",
     async () => {
-      const appPassword = synthSecret("api");
-      await t.owner.pool.query(`ALTER ROLE mcpgw_app PASSWORD '${appPassword}'`);
       const port = 20000 + Math.floor(Math.random() * 20000);
       const child = spawn(process.execPath, ["--import", "tsx", "src/bin.ts", "serve"], {
         cwd: GATEWAY_DIR,
         env: {
           ...process.env,
           DATABASE_URL: t.ownerUrl,
-          APP_DB_PASSWORD: appPassword,
+          APP_DB_PASSWORD: t.appPassword,
           GATEWAY_PORT: String(port),
           GATEWAY_HMAC_KEY: randomBytes(16).toString("hex"),
           POLICY_PATH,

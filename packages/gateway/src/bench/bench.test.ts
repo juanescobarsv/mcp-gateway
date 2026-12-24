@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createLogger, synthSecret } from "@mcpgw/shared";
+import { createLogger } from "@mcpgw/shared";
 import { createTestDb, dbAvailable, type TestDb } from "../audit/test-db.js";
 import { verifyChain } from "../audit/chain.js";
 import { main } from "../cli.js";
@@ -110,14 +110,12 @@ describe.skipIf(!dbAvailable)("bench on Postgres", () => {
     "mcpgw bench prints the report and exits 0, and rejects bad flags",
     async () => {
       const lines: string[] = [];
-      const appPassword = synthSecret("api");
       const env = {
         ...process.env,
         DATABASE_URL: t.ownerUrl,
-        APP_DB_PASSWORD: appPassword,
+        APP_DB_PASSWORD: t.appPassword,
         GATEWAY_HMAC_KEY: hmacKey,
       };
-      await t.owner.pool.query(`ALTER ROLE mcpgw_app PASSWORD '${appPassword}'`);
       expect(
         await main(["bench", "--calls", "5", "--runs", "1", "--concurrency", "2"], env, (l) =>
           lines.push(l),
