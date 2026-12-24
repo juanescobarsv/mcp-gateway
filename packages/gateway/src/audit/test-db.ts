@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import pg from "pg";
-import { createDb, synthSecret } from "@mcpgw/shared";
+import { createDb } from "@mcpgw/shared";
 
 const withDatabase = (url: string, database: string, role?: string) => {
   const u = new URL(url);
@@ -29,6 +29,7 @@ export const dbAvailable = Boolean(process.env.DATABASE_URL);
 export interface TestDb {
   name: string;
   ownerUrl: string;
+  appPassword: string;
   owner: ReturnType<typeof createDb>;
   app: ReturnType<typeof createDb>;
   reset(): Promise<void>;
@@ -37,7 +38,8 @@ export interface TestDb {
 
 export async function createTestDb(): Promise<TestDb> {
   const adminUrl = process.env.DATABASE_URL ?? "";
-  const appPassword = synthSecret("api");
+  // The role is shared by the whole cluster, so parallel suites must all set the same password.
+  const appPassword = createHash("sha256").update(`mcpgw-test:${adminUrl}`).digest("hex");
   const name = `mcpgw_test_${randomBytes(6).toString("hex")}`;
   const admin = new pg.Client({ connectionString: adminUrl });
   await admin.connect();
@@ -53,6 +55,7 @@ export async function createTestDb(): Promise<TestDb> {
   return {
     name,
     ownerUrl,
+    appPassword,
     owner,
     app,
     async reset() {
