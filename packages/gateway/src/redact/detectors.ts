@@ -17,11 +17,18 @@ export const PLACEHOLDER_LABEL: Record<PiiType, string> = {
   apiKey: "API_KEY",
 };
 
+/** Where a match sits: `match` starts at `start` in `text`. */
+interface Place {
+  text: string;
+  start: number;
+  match: string;
+}
+
 interface Detector {
   type: PiiType;
   pattern: RegExp;
   accept?: (match: string) => boolean;
-  exempt?: (before: string, match: string) => boolean;
+  exempt?: (at: Place) => boolean;
 }
 
 export function luhnValid(digits: string): boolean {
@@ -70,14 +77,38 @@ function validSsn(match: string): boolean {
 
 const notCodeReference = (match: string): boolean => !/^process\.env\./i.test(match);
 
-const afterSkuOrPartNumber = (before: string): boolean => /\b(?:sku|part number)\W*$/i.test(before);
+const LABEL_CONTEXT = 24;
+const labelBefore = ({ text, start }: Place): string =>
+  text.slice(Math.max(0, start - LABEL_CONTEXT), start);
 
-const imeiNumber = (before: string, match: string): boolean =>
-  /\bimei\W*$/i.test(before) && /^\d{15}$/.test(match);
+const afterSkuOrPartNumber = (at: Place): boolean =>
+  /\b(?:sku|part number)\W*$/i.test(labelBefore(at));
 
-/** Unseparated digits after "37." are the rest of a decimal, such as a coordinate. */
-const decimalPart = (before: string, match: string): boolean =>
-  /\d\.$/.test(before) && /^\d+$/.test(match);
+const imeiNumber = (at: Place): boolean =>
+  /\bimei\W*$/i.test(labelBefore(at)) && /^\d{15}$/.test(at.match);
+
+// White space in JSON, also as written inside a JSON string ("\n").
+const GAP = String.raw`(?:\s|\\+[nrt])*`;
+const NUMBER_CONTEXT = 256;
+/** The start of an unquoted decimal that is the value of a key, or in a list of only numbers. */
+const JSON_DECIMAL_BEFORE = new RegExp(
+  String.raw`(?:":${GAP}|\[${GAP}(?:-?\d[\d.eE+-]*${GAP},${GAP})*)-?\d+\.$`,
+);
+const JSON_VALUE_AFTER = new RegExp(String.raw`^${GAP}[,}\]]`);
+
+/**
+ * Unseparated digits after the point of a bare JSON number, such as a coordinate. In prose and in
+ * strings the same digits can be a card in a numbered list ("1.4111..."), so there they count.
+ */
+const jsonDecimalPart = ({ text, start, match }: Place): boolean => {
+  const end = start + match.length;
+  return (
+    /^\d+$/.test(match) &&
+    text[start - 1] === "." &&
+    JSON_VALUE_AFTER.test(text.slice(end, end + NUMBER_CONTEXT)) &&
+    JSON_DECIMAL_BEFORE.test(text.slice(Math.max(0, start - NUMBER_CONTEXT), start))
+  );
+};
 
 const EDGE_BEFORE = String.raw`(?<![\w-])`;
 const EDGE_AFTER = String.raw`(?![\w-])`;
@@ -94,7 +125,7 @@ const DETECTORS: Detector[] = [
       String.raw`${EDGE_BEFORE}(?:\+1[\s.-]?|1[\s.-])?(?:\([2-9]\d{2}\)\s?|[2-9]\d{2}[\s.-]?)[2-9]\d{2}[\s.-]?\d{4}${EDGE_AFTER}`,
       "g",
     ),
-    exempt: decimalPart,
+    exempt: jsonDecimalPart,
   },
   {
     type: "phone",
@@ -115,7 +146,7 @@ const DETECTORS: Detector[] = [
     type: "card",
     pattern: new RegExp(String.raw`${EDGE_BEFORE}\d(?:[ -]?\d){12,18}${EDGE_AFTER}`, "g"),
     accept: validCard,
-    exempt: (before, match) => imeiNumber(before, match) || decimalPart(before, match),
+    exempt: (at) => imeiNumber(at) || jsonDecimalPart(at),
   },
   {
     // Dots only in the printed grouping, so a long decimal is not read as a card.
@@ -145,7 +176,7 @@ function scan({ text, at }: Folded): Span[] {
   for (const { type, pattern, accept, exempt } of DETECTORS) {
     for (const m of text.matchAll(pattern)) {
       if (accept && !accept(m[0])) continue;
-      if (exempt?.(text.slice(Math.max(0, m.index - 24), m.index), m[0])) continue;
+      if (exempt?.({ text, start: m.index, match: m[0] })) continue;
       const end = m.index + m[0].length;
       spans.push({ type, start: at?.[m.index] ?? m.index, end: at?.[end] ?? end });
     }

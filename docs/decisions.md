@@ -510,3 +510,10 @@ The four eval suites were re-run after each change to the detectors on 2026-12-2
 Amends ADR-135. An agent reads "denied" as "it did not run" and retries, which repeats the side effect. Every outcome after the upstream call now has the status `failed`, with a reason that says whether the call ran, may have run or did not run: `audit.unrecorded`, `upstream.error`, `upstream.output_too_large` and `pipeline.error`. `denied` means that the gateway refused the call before it ran.
 For an approved call, `decideApproval` returns `audit_unrecorded`. The row stays `approved` and is never run again (ADR-156).
 Rejected: retrying the append in the background, because the output would have to be kept outside the audit log until it succeeds.
+
+## ADR-231 Digits after a decimal point are exempt only in a bare JSON number (2026-12-24)
+
+Amends ADR-229, which read any unseparated digits after a digit and a point as a decimal. A numbered list written without a space has the same shape, so card and phone numbers in it were kept. The exemption now applies only to an unquoted JSON number that is the value of a key or in a list of only numbers, also in JSON nested inside a JSON string.
+Accepted: a long decimal in prose or in a JSON string (`"37.4155550123"`) can be redacted, and so can one that comes late in a long list of numbers, because the check reads 256 characters back. A bare JSON number that hides a card in its decimals is still kept.
+The demo's per-client limit now counts an IPv6 /64 as one client.
+The four eval suites were re-run on 2026-12-24 and the counts did not change. The datasets hold no numbered lists of this shape, so these cases have unit tests and no measured rate.

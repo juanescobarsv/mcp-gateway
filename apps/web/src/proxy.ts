@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { clientNetwork } from "@/lib/client-network";
 import { isDemo } from "@/lib/demo";
 import { demoGuard } from "@/lib/demo-guard";
 import { SESSION_COOKIE, sessionSecret, verifySession } from "@/lib/session";
@@ -10,10 +11,11 @@ function demoProxy(request: NextRequest) {
     method: request.method,
     pathname,
     contentLength: length === null ? null : Number(length),
-    ip:
+    ip: clientNetwork(
       request.headers.get("x-real-ip") ??
-      request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
-      "unknown",
+        request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
+        "unknown",
+    ),
   });
   if (!verdict.allow) {
     const isPage =
