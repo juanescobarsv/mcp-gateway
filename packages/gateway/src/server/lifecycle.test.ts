@@ -111,7 +111,7 @@ describe.skipIf(!dbAvailable)("mcpgw serve lifecycle", () => {
   it(
     "lets a running call finish and records it before the final anchor on SIGTERM",
     async () => {
-      let body = "";
+      let body: string | undefined;
       const gateway = start();
       const blocker = await t.owner.pool.connect();
       try {

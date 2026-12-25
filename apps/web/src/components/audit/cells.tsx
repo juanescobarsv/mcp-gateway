@@ -4,7 +4,7 @@ import { StatusPill } from "@/components/ui/status-pill";
 export const redactionTotal = (r: RedactionCounts): number =>
   r.email + r.phone + r.ssn + r.card + r.apiKey;
 
-export const timeOf = (iso: string): string => iso.slice(11, 19);
+export const timeOf = (iso: string | null): string => iso?.slice(11, 19) ?? "-";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f-]{27}$/;
 

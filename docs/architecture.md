@@ -54,10 +54,10 @@ One gateway process, one Next.js admin, one Postgres (ADR-002). The gateway core
 
 1. Authenticate: bearer token, sha256 lookup in `agent_keys`, yields `agentKeyId` and `role`. Unknown or revoked key: HTTP 401. A revoked key is audited at most once per minute (ADR-151, ADR-228).
 2. Policy: `decide(policy, role, tool, args)` returns `{effect, ruleId, reason}`. Effects: `allow`, `deny`, `needs_approval`. Unknown role or tool: deny. Tool names are matched exactly after NFC normalization; any other form is a different, unknown tool.
-3. Rate limit and decision record, in one transaction. If the rule has a rate limit: take `pg_advisory_xact_lock(role, tool)`, count `call.decided` events with effect allow or needs_approval for the same role and tool in the window, and deny over the limit. Every decision, deny included, appends `call.decided` (ADR-011).
+3. Rate limit and decision record, in one transaction. If the rule has a rate limit: take `pg_advisory_xact_lock(role, tool)`, count `call.decided` events with effect allow or needs_approval for the same role and tool in the window, and deny over the limit. Every decision, deny included, appends `call.decided` (ADR-011). A call refused for its shape is recorded the same way, without the caller's text (ADR-236).
 4. Branch:
    - deny: return an MCP error result with the rule id. No upstream call.
-   - needs_approval: insert an `approvals` row (status `pending`, args), append `approval.requested` with the args fingerprint, return `{status: "pending_approval", approvalId}`. The agent polls the built-in `gateway_approval_status` tool, which returns the redacted, wrapped output once the call has executed (ADR-012, ADR-225).
+   - needs_approval: insert an `approvals` row (status `pending`, args), append `approval.requested` with the args fingerprint, return `{status: "pending_approval", approvalId}`. A repeat of the same call returns the approval that is still open (ADR-235). The agent polls the built-in `gateway_approval_status` tool, which returns the redacted, wrapped output once the call has executed (ADR-012, ADR-225).
    - allow: call the upstream tool through its MCP client.
 5. Redact the upstream text output, matching on decoded text with Unicode separators and hidden characters normalized (ADR-227): typed placeholders `[EMAIL_1]`, per-type counts, HMAC fingerprint of the redacted output (ADR-008, ADR-120).
 6. Firewall the redacted output: score and signal ids. At or above the threshold (and policy `injection: quarantine`): quarantine, and the model receives only the quarantine status, the result id and the signal ids. Otherwise mark hidden characters and wrap in untrusted-data delimiters (ADR-015, ADR-227).
@@ -82,7 +82,7 @@ Cross-boundary Zod schemas live in `packages/shared/src/contracts.ts` (T01). Dri
 | `fake.side_effects`  | upstream fakes                    | insert              | refunds, alerts, created issues (ADR-013)                                                                                      |
 
 Audit event body (canonical JSON, sorted keys, no raw values):
-`{v, kind, at, traceId, actor: {type: "agent", keyId, role} | {type: "operator", operatorId}, tool, effect, ruleId, argsFp, outputFp, redactions: {email, phone, ssn, card, apiKey}, injection: {score, verdict, signals}, latency: {totalMs, upstreamMs}, policy: {version, sha}, approvalId}`. Fields absent for a kind are omitted.
+`{v, kind, at, traceId, actor: {type: "agent", keyId, role} | {type: "operator", operatorId}, tool, effect, ruleId, outcome, argsFp, outputFp, redactions: {email, phone, ssn, card, apiKey}, injection: {score, verdict, signals}, latency: {totalMs, upstreamMs}, policy: {version, sha}, approvalId}`. Fields absent for a kind are omitted.
 
 `hash = sha256(prev_hash || body)`; the first row uses a fixed genesis value. Kinds: `policy.loaded`, `call.decided`, `call.completed`, `approval.requested`, `approval.decided`, `approval.executed`, `auth.rejected`, `anchor`.
 
@@ -90,7 +90,8 @@ Audit event body (canonical JSON, sorted keys, no raw values):
 
 - Audit appends from both processes are serialized by `pg_advisory_xact_lock(<audit lock id>)` inside the insert transaction; the writer reads the head hash under the lock (ADR-007).
 - Approval decisions use `UPDATE approvals SET status = $new WHERE id = $id AND status = 'pending' RETURNING *`. Zero rows means another actor won; the loser gets a conflict and writes nothing.
-- Approved execution re-checks the current policy before calling the upstream; a now-denied call is marked `failed` with the rule id.
+- Approved execution re-checks the current policy before calling the upstream; a now-denied call is marked `failed` with the rule id. A process whose policy or HMAC key differs from the gateway's cannot approve (ADR-234).
+- The gateway closes lapsed and interrupted approvals at startup and every 30 s (ADR-233). On SIGTERM it finishes running calls before the last anchor (ADR-232).
 - Fake mutable state is in Postgres, so a refund executed by the web process is visible to the gateway and the e2e test (ADR-013).
 - No in-memory state is shared across requests except the loaded policy (immutable per process) and upstream clients (stateless fakes).
 

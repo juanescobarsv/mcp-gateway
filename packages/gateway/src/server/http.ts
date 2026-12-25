@@ -5,7 +5,7 @@ import { createLogger, type Db, type Logger } from "@mcpgw/shared";
 import type { Gateway } from "../pipeline/gateway.js";
 import type { PolicyFile } from "../policy/index.js";
 import { authenticate } from "./auth.js";
-import { buildMcpServer } from "./mcp.js";
+import { auditMalformedCalls, buildMcpServer } from "./mcp.js";
 
 const MAX_BODY_BYTES = 1_048_576;
 
@@ -55,6 +55,7 @@ export function createHttpServer(deps: HttpDeps): Server {
       rpcError(res, parsed.status, -32700, "invalid request body");
       return;
     }
+    await auditMalformedCalls(deps.gateway, identity, parsed.body);
     const mcp = buildMcpServer({ ...deps, logger }, identity);
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: undefined,

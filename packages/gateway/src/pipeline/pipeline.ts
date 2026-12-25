@@ -1,6 +1,6 @@
 import { createHmac, randomUUID } from "node:crypto";
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   ToolCallRequestSchema,
@@ -9,6 +9,7 @@ import {
   schema,
   type AuditBody,
   type CallOutcome,
+  type CallResult,
   type Db,
   type Logger,
 } from "@mcpgw/shared";
@@ -39,7 +40,13 @@ export interface PipelineDeps {
 }
 
 export const RATE_LOCK_NAMESPACE = 7_243_002;
+const REPEAT_LOCK_NAMESPACE = 7_243_003;
 const RATE_WINDOW = sql`interval '1 minute'`;
+/** `at` is the start of a transaction, so it can trail `seq` by the time spent waiting for locks. */
+const RATE_WINDOW_MARGIN = sql`interval '30 seconds'`;
+const RATE_SCAN_STEP = 500;
+const LOCK_TIMEOUT_CODE = "55P03";
+const RECORD_ATTEMPTS = 3;
 
 export const fingerprint = (key: string, value: unknown) =>
   createHmac("sha256", key).update(canonicalJson(value)).digest("hex");
@@ -54,6 +61,69 @@ export const errorFields = (error: unknown) => ({
   error: error instanceof Error ? error.name : "unknown",
   code: codeOf(error),
 });
+
+/**
+ * The counted calls of the rate-limit window. It walks back through the primary key in steps to find
+ * where the window starts, so the cost follows the recent rows and not the size of the log.
+ */
+export const recentCalls = (role: string, tool: string) => sql`(
+  with recursive step as (
+    (select seq, at from audit_events order by seq desc limit 1)
+    union all
+    select earlier.seq, earlier.at from step cross join lateral (
+      select seq, at from audit_events where seq <= step.seq - ${sql.raw(String(RATE_SCAN_STEP))}
+      order by seq desc limit 1
+    ) earlier
+    where step.at > statement_timestamp() - ${RATE_WINDOW} - ${RATE_WINDOW_MARGIN}
+  )
+  select seq from audit_events
+  where seq > coalesce((
+      select max(seq) from step
+      where at <= statement_timestamp() - ${RATE_WINDOW} - ${RATE_WINDOW_MARGIN}
+    ), 0)
+    and kind = 'call.decided' and tool = ${tool}
+    and payload->>'effect' in ('allow', 'needs_approval')
+    and payload->'actor'->>'role' = ${role}
+    and at > statement_timestamp() - ${RATE_WINDOW}
+) as recent_calls`;
+
+/** Records the result of a call that may already have run, so a busy audit log gets more tries. */
+async function recordResult<T>(db: Db, write: (tx: AuditTx) => Promise<T>): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await db.transaction(write);
+    } catch (error) {
+      if (codeOf(error) !== LOCK_TIMEOUT_CODE || attempt === RECORD_ATTEMPTS) throw error;
+    }
+  }
+}
+
+/** The approval that already waits for, or runs, this exact call of this agent key. */
+async function openApproval(
+  tx: AuditTx,
+  ctx: CallContext,
+  argsFp: string | undefined,
+): Promise<string | undefined> {
+  const { approvals } = schema;
+  const call = `${ctx.agentKeyId}:${ctx.tool}:${argsFp}`;
+  await tx.execute(sql`select pg_advisory_xact_lock(${REPEAT_LOCK_NAMESPACE}, hashtext(${call}))`);
+  const [open] = await tx
+    .select({ id: approvals.id })
+    .from(approvals)
+    .where(
+      and(
+        eq(approvals.agentKeyId, ctx.agentKeyId),
+        eq(approvals.tool, ctx.tool),
+        eq(approvals.args, ctx.args),
+        or(
+          eq(approvals.status, "approved"),
+          and(eq(approvals.status, "pending"), sql`${approvals.expiresAt} > clock_timestamp()`),
+        ),
+      ),
+    )
+    .limit(1);
+  return open?.id;
+}
 
 type Decided = { decision: PolicyDecision; approvalId?: string };
 
@@ -71,17 +141,16 @@ async function recordDecision(
       await tx.execute(
         sql`select pg_advisory_xact_lock(${RATE_LOCK_NAMESPACE}, hashtext(${`${ctx.role}:${ctx.tool}`}))`,
       );
-      const res = await tx.execute<{ n: number }>(sql`
-        select count(*)::int as n from audit_events
-        where kind = 'call.decided' and tool = ${ctx.tool}
-          and payload->>'effect' in ('allow', 'needs_approval')
-          and payload->'actor'->>'role' = ${ctx.role}
-          and at > clock_timestamp() - ${RATE_WINDOW}`);
+      const res = await tx.execute<{ n: number }>(
+        sql`select count(*)::int as n from ${recentCalls(ctx.role, ctx.tool)}`,
+      );
       if ((res.rows[0]?.n ?? 0) >= decision.rateLimitPerMinute) {
         decision = { effect: "deny", ruleId: "rate_limit", reason: "rate limit exceeded" };
       }
     }
-    const approvalId = decision.effect === "needs_approval" ? randomUUID() : undefined;
+    const waiting =
+      decision.effect === "needs_approval" ? await openApproval(tx, ctx, argsFp) : undefined;
+    const approvalId = decision.effect === "needs_approval" && !waiting ? randomUUID() : undefined;
     const decidedBody = {
       ...base,
       kind: "call.decided" as const,
@@ -97,15 +166,42 @@ async function recordDecision(
         args: ctx.args,
         ruleId: decision.ruleId,
         traceId: base.traceId ?? "",
-        expiresAt: new Date(Date.now() + deps.approvalTtlMs),
+        expiresAt: sql`clock_timestamp() + ${`${deps.approvalTtlMs} milliseconds`}::interval`,
       });
     }
-    await append(tx, decidedBody);
+    await append(tx, waiting ? { ...decidedBody, approvalId: waiting } : decidedBody);
     if (approvalId) {
       await append(tx, { ...decidedBody, kind: "approval.requested", approvalId });
     }
-    return { decision, approvalId };
+    return { decision, approvalId: approvalId ?? waiting };
   });
+}
+
+export interface RejectedCall {
+  agentKeyId: string;
+  role: string;
+  traceId: string;
+  ruleId: "tool.invalid" | "request.invalid";
+}
+
+/** Audits a call refused for its shape. The row carries no caller text, not even the tool name. */
+export async function rejectCall(call: RejectedCall, deps: PipelineDeps): Promise<void> {
+  try {
+    await deps.db.transaction((tx) =>
+      append(tx, {
+        v: 1,
+        kind: "call.decided",
+        at: new Date().toISOString(),
+        traceId: call.traceId,
+        actor: { type: "agent", keyId: call.agentKeyId, role: call.role },
+        effect: "deny",
+        ruleId: call.ruleId,
+        policy: { version: deps.policy.version, sha: deps.policySha },
+      }),
+    );
+  } catch (error) {
+    deps.logger.child(call.traceId).error("audit append failed", errorFields(error));
+  }
 }
 
 interface UpstreamResult {
@@ -211,7 +307,14 @@ export async function executeCall(
   };
   const latency = () => ({ totalMs: performance.now() - started, upstreamMs });
   const kind = approvalId ? ("approval.executed" as const) : ("call.completed" as const);
-  const completed = { ...base, kind, effect: "allow" as const, argsFp };
+  const completed = (outcome: CallResult) => ({
+    ...base,
+    at: new Date().toISOString(),
+    kind,
+    effect: "allow" as const,
+    argsFp,
+    outcome,
+  });
 
   const settle = async (tx: AuditTx, status: "executed" | "failed") => {
     if (!approvalId) return;
@@ -223,9 +326,13 @@ export async function executeCall(
     if (moved.length === 0) throw new Error("approval is not in approved state");
   };
 
-  const fail = async (ruleId: string, reason: string): Promise<CallOutcome> => {
+  const fail = async (
+    ruleId: string,
+    reason: string,
+    outcome: CallResult = "failed",
+  ): Promise<CallOutcome> => {
     try {
-      await deps.db.transaction(async (tx) => {
+      await recordResult(deps.db, async (tx) => {
         await settle(tx, "failed");
         if (approvalId) {
           await tx.insert(schema.toolResults).values({
@@ -234,7 +341,7 @@ export async function executeCall(
             output: JSON.stringify({ ruleId, reason }),
           });
         }
-        await append(tx, { ...completed, ruleId, latency: latency() });
+        await append(tx, { ...completed(outcome), ruleId, latency: latency() });
       });
     } catch (error) {
       log.error("audit append failed", errorFields(error));
@@ -246,12 +353,17 @@ export async function executeCall(
   if (upstream.oversize) {
     return fail("upstream.output_too_large", "the call ran, but its output is too large to return");
   }
+  if (upstream.notSent) {
+    return fail(
+      "upstream.not_sent",
+      "no upstream serves this tool; the call did not run",
+      "not_sent",
+    );
+  }
   if (upstream.isError) {
     return fail(
       "upstream.error",
-      upstream.notSent
-        ? "no upstream serves this tool; the call did not run"
-        : "the upstream call failed or timed out; it may have run, check before retrying",
+      "the upstream call failed or timed out; it may have run, check before retrying",
     );
   }
 
@@ -271,7 +383,7 @@ export async function executeCall(
   const quarantine = injection.verdict === "quarantined" && deps.policy.injection === "quarantine";
   let resultId: string;
   try {
-    resultId = await deps.db.transaction(async (tx) => {
+    resultId = await recordResult(deps.db, async (tx) => {
       const [row] = await tx
         .insert(schema.toolResults)
         .values({
@@ -284,7 +396,7 @@ export async function executeCall(
         .returning({ id: schema.toolResults.id });
       await settle(tx, "executed");
       await append(tx, {
-        ...completed,
+        ...completed(quarantine ? "quarantined" : "completed"),
         ruleId: decision.ruleId,
         outputFp: redacted.fingerprint,
         redactions: redacted.counts,

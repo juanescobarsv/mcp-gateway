@@ -61,6 +61,8 @@ No in-memory counters, so the gateway and web processes agree and a restart does
 
 Corrected 2026-12-24: the count is not indexed. `audit_events` has only its primary key, so the count reads the table and its cost grows with the log. The latency bench does not cover a large log.
 
+Updated 2026-12-25: the count reads only the recent rows (ADR-235).
+
 ## ADR-012 Approval flow (2026-12-01)
 
 A `needs_approval` call returns `pending_approval` with an id; the agent polls the built-in `gateway_approval_status` tool. The 2026-07-28 `input_required` pattern is out of reach (ADR-004).
@@ -266,6 +268,8 @@ Failures log `{error: name, code}` where code is the first string `code` on the 
 
 `executeCall` is the pipeline tail (upstream call, redact, firewall, `tool_results`, audit). It runs with the stored args under the approver's `approval.executed` event, and the `approved -> executed | failed` update joins its second transaction. A crash or audit failure after the upstream call leaves the row `approved`; the call is never re-run.
 
+Updated 2026-12-25: the gateway later marks such a row `failed` with rule `approval.interrupted` (ADR-233).
+
 ## ADR-157 Rejection and failure reasons live in tool_results (2026-12-01)
 
 No schema change is allowed, so a rejected or failed approval stores `{ruleId, reason}` JSON in a `tool_results` row keyed by `approval_id`. Operator reasons pass through `redact()` first and are never put in the audit body. `approvalStatus` is scoped to the owning agent key and returns `not_found` otherwise.
@@ -319,6 +323,8 @@ Each POST builds a stateless `Server` and `StreamableHTTPServerTransport` (JSON 
 Boot inserts the policy into `policy_versions` and appends `policy.loaded`. A different sha under an existing version aborts startup. `serve` swaps the owner URL for the `mcpgw_app` role and refuses to start if `current_user` differs. SIGTERM appends an `anchor` event, closes, exits 0.
 
 Corrected 2026-12-24: `serve` connects as `mcpgw_app`, but there is no `current_user` check at startup.
+
+Updated 2026-12-25: `serve`, `sample` and the web gateway now check `current_user` before any other query and stop if it is not `mcpgw_app`. SIGTERM waits for running calls before the anchor (ADR-232). `loaded_at` is the last start with a version, not the first.
 
 ## ADR-154 Oversize upstream output is withheld, not cut (2026-12-01)
 
@@ -545,3 +551,39 @@ Amends ADR-229, which read any unseparated digits after a digit and a point as a
 Accepted: a long decimal in prose or in a JSON string (`"37.4155550123"`) can be redacted, and so can one that comes late in a long list of numbers, because the check reads 256 characters back. Bare JSON numbers keep the exemption, whatever their digits are.
 The demo's per-client limit now counts an IPv6 /64 as one client.
 The four eval suites were re-run on 2026-12-24 and the counts did not change. The datasets hold no numbered lists of this shape, so these cases have unit tests and no measured rate.
+
+## ADR-232 Shutdown waits for running calls (2026-12-25)
+
+Context: on SIGTERM the gateway closed its connections and its pool at once. A call that was at the upstream ran, but `call.completed` was never written. A test reproduced this with a blocked upstream.
+Decision: the gateway counts its work in progress. On a signal it takes no new calls, waits up to 25 s for the running ones, then writes the anchor, closes the upstream clients and ends the pool. Work left at the deadline is logged. Compose gives the gateway a 30 s stop period, because the default of 10 s is shorter than the wait.
+The final write of a call is also tried three times when the audit lock times out, because the call has already run. Nothing is kept outside the log, so the reason for rejecting a background retry in ADR-230 still holds.
+Limit: a killed process still loses the record of a direct call. Its `call.decided` row has no `call.completed` row.
+
+## ADR-233 The gateway closes approvals that nobody will close (2026-12-25)
+
+Context: an approval stayed `approved` if the deciding process stopped before it recorded a result, and stayed `pending` if nobody decided it.
+Decision: `mcpgw serve` sweeps at startup and every 30 s. A lapsed approval becomes `expired`. An approved one with no result 60 s after the upstream timeout becomes `failed` with rule `approval.interrupted` and outcome `unknown`: the agent is told that the call may have run. It is never run again. Each change appends one audit row with the system actor. Expiry is judged on the database clock everywhere.
+
+## ADR-234 A decision needs the gateway's policy and key (2026-12-25)
+
+Context: the admin decides approvals in its own process (ADR-170), with a policy and an HMAC key it loaded itself. After a policy change and a gateway restart, an admin that was not restarted re-checked against the old policy.
+Decision: approving compares the policy sha with the last one a gateway start recorded, and the fingerprint of the stored arguments with the one in the `approval.requested` row. On a difference nothing runs, the approval stays pending and the operator is told to restart the admin. Rejecting is always possible.
+Costs: after a key change, approvals requested with the old key cannot be approved and expire. With several gateways the last one started sets the policy. The refused try is in the process log, not in the audit log.
+Rejected: marking the approval `failed`, because a configuration mistake would discard valid requests.
+
+## ADR-235 Repeated requests share one approval; the rate window is read by key (2026-12-25)
+
+Context: an agent that repeated a `needs_approval` call after a lost response created a second approval, and an operator could approve both.
+Decision: while an approval is pending or running, the same call from the same agent key returns the same approval id. The repeat still appends `call.decided`, with that id, and still counts toward the rate limit. The check runs under an advisory lock on key, tool and arguments. A repeat after the approval is final is a new request.
+The rate-limit count now walks back through the primary key in steps of 500 rows to find the start of the window, then reads from there.
+Rejected: a unique index on approvals and an index on `audit_events`, because both need a migration.
+
+## ADR-236 The log says how a call ended, and records malformed calls (2026-12-25)
+
+- `outcome` is `completed`, `quarantined`, `failed`, `not_sent` or `unknown`, on `call.completed` and `approval.executed`. A call that no upstream serves has rule `upstream.not_sent`; it shared `upstream.error` before. The field is optional, so older rows still verify.
+- `at` in these rows is the time of completion. It was the time of the request.
+- A tool call refused for its shape appends `call.decided` with rule `tool.invalid` or `request.invalid`. The row holds no caller text, not even the tool name.
+- An approval attempt by an operator who is not an approver appends `approval.decided` with rule `operator.forbidden`. The admin refuses a viewer session before that, without a row.
+- The audit browser lists a row it cannot read as `unreadable`. It used to leave the row out.
+
+A `verify` from an older build reports rows with `outcome` as not canonical, so update the gateway and the admin together.

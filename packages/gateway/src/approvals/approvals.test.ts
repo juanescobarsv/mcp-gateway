@@ -388,7 +388,7 @@ describe.skipIf(!dbAvailable)("approval service on Postgres", () => {
   it(
     "a quarantined approved output is withheld and reported as quarantined",
     async () => {
-      const p = await pending();
+      const p = await pending(51);
       const res = await quarantining.decideApproval({
         id: p.approvalId,
         operatorId: approver,
@@ -404,7 +404,7 @@ describe.skipIf(!dbAvailable)("approval service on Postgres", () => {
   it(
     "redacts PII in the operator reject reason",
     async () => {
-      const p = await pending();
+      const p = await pending(52);
       const email = "casey.person@example.com";
       await gw.decideApproval({
         id: p.approvalId,

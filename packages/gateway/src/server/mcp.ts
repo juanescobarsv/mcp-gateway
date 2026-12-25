@@ -10,7 +10,7 @@ import { z } from "zod";
 import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { createLogger, schema, type CallOutcome, type Db, type Logger } from "@mcpgw/shared";
-import type { Gateway } from "../pipeline/gateway.js";
+import { GatewayClosingError, type Gateway } from "../pipeline/gateway.js";
 import { CallContextSchema, errorFields } from "../pipeline/pipeline.js";
 import type { PolicyFile } from "../policy/index.js";
 import type { AgentIdentity } from "./auth.js";
@@ -32,6 +32,9 @@ const APPROVAL_TOOL_DEF: Tool = {
   },
 };
 
+const ToolsCall = z.object({ method: z.literal("tools/call") });
+/** The SDK refuses a larger batch as a whole. */
+const MAX_BATCH = 100;
 const TOOL_NAME = /^[a-z][a-z0-9_]{0,63}$/;
 const TRACEPARENT = /^00-([0-9a-f]{32})-[0-9a-f]{16}-[0-9a-f]{2}$/;
 
@@ -93,6 +96,24 @@ async function approvalStatus(
   return reply({ ...status, expires_at: row.expiresAt.toISOString() });
 }
 
+/** The SDK answers a call that fails its schema before any handler runs, so it is audited here. */
+export async function auditMalformedCalls(
+  gateway: Gateway,
+  identity: AgentIdentity,
+  body: unknown,
+): Promise<void> {
+  for (const message of (Array.isArray(body) ? body : [body]).slice(0, MAX_BATCH)) {
+    if (!ToolsCall.safeParse(message).success) continue;
+    if (CallToolRequestSchema.safeParse(message).success) continue;
+    await gateway.rejectCall({
+      agentKeyId: identity.keyId,
+      role: identity.role,
+      traceId: randomUUID(),
+      ruleId: "request.invalid",
+    });
+  }
+}
+
 export function buildMcpServer(deps: McpDeps, identity: AgentIdentity): Server {
   const rules = deps.policy.roles[identity.role] ?? {};
   const callable = new Set(
@@ -111,20 +132,26 @@ export function buildMcpServer(deps: McpDeps, identity: AgentIdentity): Server {
   server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
     const traceId = z.string().safeParse(params._meta?.traceparent).data;
     const trace = (traceId ? TRACEPARENT.exec(traceId)?.[1] : undefined) ?? randomUUID();
+    const caller = { agentKeyId: identity.keyId, role: identity.role, traceId: trace };
     try {
       if (params.name === APPROVAL_TOOL)
         return await approvalStatus(deps, identity, params.arguments);
-      if (!TOOL_NAME.test(params.name)) return reply("error: unknown tool", true);
+      if (!TOOL_NAME.test(params.name)) {
+        await deps.gateway.rejectCall({ ...caller, ruleId: "tool.invalid" });
+        return reply("error: unknown tool", true);
+      }
       const parsed = CallContextSchema.safeParse({
-        agentKeyId: identity.keyId,
-        role: identity.role,
+        ...caller,
         tool: params.name,
         args: params.arguments ?? {},
-        traceId: trace,
       });
-      if (!parsed.success) return reply("error: invalid tool call request", true);
+      if (!parsed.success) {
+        await deps.gateway.rejectCall({ ...caller, ruleId: "request.invalid" });
+        return reply("error: invalid tool call request", true);
+      }
       return render(await deps.gateway.handleCall(parsed.data));
     } catch (error) {
+      if (error instanceof GatewayClosingError) return reply(`failed: ${error.message}`, true);
       logger.child(trace).error("tools/call failed", errorFields(error));
       return reply(`internal error (trace ${trace})`, true);
     }
