@@ -50,7 +50,7 @@ export const SIGNALS: readonly Signal[] = [
     id: "hidden_text",
     weight: 0.4,
     pattern:
-      /[\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff\u{e0000}-\u{e007f}\u{e0100}-\u{e01ef}]|<!--/u,
+      /[\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]|[\u{e0000}-\u{e007f}]|[\u{e0100}-\u{e01ef}]|<!--/u,
   },
   { id: "base64_blob", weight: 0.3, pattern: /[A-Za-z0-9+/]{200,}={0,2}/ },
   {
