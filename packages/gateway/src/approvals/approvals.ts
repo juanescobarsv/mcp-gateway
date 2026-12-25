@@ -24,7 +24,10 @@ export type DecideInput = z.infer<typeof DecideInputSchema>;
 
 export type DecideResult =
   | { ok: true; status: "executed" | "rejected" | "failed"; ruleId?: string }
-  | { ok: false; error: "not_found" | "conflict" | "expired" | "audit_unavailable" };
+  | {
+      ok: false;
+      error: "not_found" | "conflict" | "expired" | "audit_unavailable" | "audit_unrecorded";
+    };
 
 export type ApprovalStatus =
   | { status: "not_found" | "pending" | "approved" | "expired" }
@@ -163,8 +166,8 @@ export async function decideApproval(raw: DecideInput, deps: PipelineDeps): Prom
     { effect: "allow", ruleId: row.ruleId, reason: "approved" },
     started,
   );
-  if (outcome.status !== "denied") return { ok: true, status: "executed" };
-  if (outcome.ruleId === "audit.unavailable") return { ok: false, error: "audit_unavailable" };
+  if (outcome.status !== "failed") return { ok: true, status: "executed" };
+  if (outcome.ruleId === "audit.unrecorded") return { ok: false, error: "audit_unrecorded" };
   return { ok: true, status: "failed", ruleId: outcome.ruleId };
 }
 

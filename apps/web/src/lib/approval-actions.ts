@@ -32,6 +32,10 @@ const FAILURES = {
   conflict: [409, "Another operator already decided this approval."],
   expired: [410, "This approval expired before it was decided."],
   audit_unavailable: [503, "The audit log is unavailable. Try again shortly."],
+  audit_unrecorded: [
+    503,
+    "The approved call ran or may have run, but the result was not recorded. Check the target system before asking for it again.",
+  ],
 } as const;
 
 export async function decideApprovalAction(

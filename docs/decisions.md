@@ -235,7 +235,7 @@ PR 12 merged a parallel T10 with no attack set, so injection recall was unmeasur
 `/audit?before=<seq>&event=<seq>` shows 25 events, newest first, using one extra row to know whether an older page exists. Detail is a server-rendered panel, so no client state is needed.
 ## ADR-135 Audit failure denies the call (2026-12-01)
 
-If `call.decided` cannot be appended, the call is denied with rule `audit.unavailable` and no upstream call runs. If `call.completed` cannot be appended after the upstream call, the output is withheld and the same rule is returned. The decision and the approvals insert share one transaction, so a failed append leaves no pending approval.
+If `call.decided` cannot be appended, the call is denied with rule `audit.unavailable` and no upstream call runs. If `call.completed` cannot be appended after the upstream call, the output is withheld and the call returns `failed` with rule `audit.unrecorded` (changed by ADR-230; it used to return the same rule). The decision and the approvals insert share one transaction, so a failed append leaves no pending approval.
 
 ## ADR-136 Short transactions around upstream I/O (2026-12-01)
 
@@ -488,3 +488,16 @@ Limits: this is normalization for common pasted and serialized text, not a guara
 ## ADR-228 One `auth.rejected` row per revoked key per minute (2026-12-24)
 
 Amends ADR-151. Each row takes the global audit lock, so repeated use of a revoked key slowed other agents. The interval is held in process memory, so each gateway process counts alone and a restart resets it. Every request still gets 401. The log no longer shows how many attempts were made.
+
+## ADR-229 Cards need an issued prefix, and a placeholder for a JSON number is a string (2026-12-24)
+
+Context: one number in ten passes the Luhn check, so about 10% of epoch timestamps in milliseconds were redacted as cards. A placeholder in the place of a bare JSON number also made the tool output invalid JSON.
+Decision: a card must start with a prefix that card networks issue, and a 13-digit card must start with 4. Unseparated digits after a decimal point are not read as a card or a phone number. When a placeholder replaces a bare number in JSON it takes the whole number and is written as a string, also in JSON nested inside a JSON string.
+Limits: a 10-digit id with the shape of a US phone number is still redacted. A card or phone number written without separators right after a digit and a point ("2.4111...") is read as a decimal. A number inside an array of nested JSON gets no quotes.
+The four eval suites were re-run on 2026-12-24 and the counts did not change. The datasets hold no timestamps, order ids or coordinates, so these cases have unit tests and no measured rate.
+
+## ADR-230 A call that reached the upstream is never reported as denied (2026-12-24)
+
+Amends ADR-135. An agent reads "denied" as "it did not run" and retries, which repeats the side effect. Every outcome after the upstream call now has the status `failed`, with a reason that says whether the call ran, may have run or did not run: `audit.unrecorded`, `upstream.error`, `upstream.output_too_large` and `pipeline.error`. `denied` means that the gateway refused the call before it ran.
+For an approved call, `decideApproval` returns `audit_unrecorded`. The row stays `approved` and is never run again (ADR-156).
+Rejected: retrying the append in the background, because the output would have to be kept outside the audit log until it succeeds.

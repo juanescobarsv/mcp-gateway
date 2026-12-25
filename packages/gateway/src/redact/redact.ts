@@ -1,6 +1,7 @@
 import { createHmac } from "node:crypto";
 import type { RedactionCounts } from "@mcpgw/shared";
 import { PLACEHOLDER_LABEL, findSpans, type Span } from "./detectors.js";
+import { placeholderCuts, type Cut } from "./json-numbers.js";
 
 export interface RedactionResult {
   text: string;
@@ -26,9 +27,12 @@ export function redact(input: string, hmacKey: string): RedactionResult {
   const counts: RedactionCounts = { email: 0, phone: 0, ssn: 0, card: 0, apiKey: 0 };
   let text = "";
   let cursor = 0;
-  for (const { type, start, end } of detect(input)) {
+  const spans = detect(input);
+  const cuts = placeholderCuts(input, spans);
+  for (const [i, { type }] of spans.entries()) {
+    const { start, end, quote } = cuts[i] as Cut;
     counts[type] += 1;
-    text += `${input.slice(cursor, start)}[${PLACEHOLDER_LABEL[type]}_${counts[type]}]`;
+    text += `${input.slice(cursor, start)}${quote}[${PLACEHOLDER_LABEL[type]}_${counts[type]}]${quote}`;
     cursor = end;
   }
   text += input.slice(cursor);

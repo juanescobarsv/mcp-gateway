@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { synthSecret } from "@mcpgw/shared";
 import { loadPii, materialize } from "../evals/dataset.js";
+import { placeholderCuts } from "./json-numbers.js";
 import { detect, redact } from "./redact.js";
 
 const KEY = ["test", "hmac", "key"].join("-");
@@ -51,6 +52,48 @@ describe("redact on serialized tool output", () => {
   it("keeps the field name as context for a value without separators", () => {
     expect(redact(JSON.stringify({ ssn: "219099999" }), KEY).counts.ssn).toBe(1);
     expect(redact(JSON.stringify({ total: "219099999" }), KEY).counts.ssn).toBe(0);
+  });
+
+  it("replaces a bare number with a string, so the JSON stays valid", () => {
+    const value = { order_id: 4155550123, card: 4111111111111111, list: [4155550123, 7], n: 7 };
+    const expected = { order_id: "[PHONE_1]", card: "[CARD_1]", list: ["[PHONE_2]", 7], n: 7 };
+    const pretty = JSON.stringify(value, null, 2);
+    for (const text of [JSON.stringify(value), pretty]) {
+      expect(JSON.parse(redact(text, KEY).text)).toEqual(expected);
+      const mixed = redact(`Found 1 "order:\n${text}`, KEY).text;
+      expect(JSON.parse(mixed.slice(mixed.indexOf("{")))).toEqual(expected);
+    }
+    const float = redact('{"a":4155550123.5,"b":4155550123}', KEY).text;
+    expect(JSON.parse(float)).toEqual({ a: "[PHONE_1]", b: "[PHONE_2]" });
+  });
+
+  it("does the same for JSON nested inside a JSON string", () => {
+    let text = JSON.stringify({ order_id: 4155550123, n: 7 });
+    for (let depth = 1; depth <= 3; depth++) {
+      text = JSON.stringify({ payload: text });
+      let out: unknown = redact(text, KEY).text;
+      for (let i = 0; i < depth; i++)
+        out = (JSON.parse(out as string) as { payload: string }).payload;
+      expect(JSON.parse(out as string)).toEqual({ order_id: "[PHONE_1]", n: 7 });
+    }
+  });
+
+  it("adds no quotes inside a string or in plain text", () => {
+    const body = 'order: 4155550123, "ref": 4155550123, end';
+    expect(JSON.parse(redact(JSON.stringify({ body }), KEY).text)).toEqual({
+      body: 'order: [PHONE_1], "ref": "[PHONE_2]", end',
+    });
+    expect(redact("order: 4155550123, end", KEY).text).toBe("order: [PHONE_1], end");
+  });
+
+  it("finds bare numbers in 200 kB of quotes and digits in linear time", () => {
+    for (const unit of ['"', `${BACKSLASH}"`, "4155550123,", '["']) {
+      const text = `{"a":4155550123,${unit.repeat(200_000 / unit.length)}`;
+      const last = { type: "phone" as const, start: text.length - 1, end: text.length };
+      const start = performance.now();
+      placeholderCuts(text, [{ type: "phone", start: 5, end: 15 }, last]);
+      expect(performance.now() - start).toBeLessThan(200);
+    }
   });
 
   it("counts the same on every dev record, raw and serialized", () => {

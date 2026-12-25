@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { synthSecret, type RedactionCounts } from "@mcpgw/shared";
-import { findSpans } from "./detectors.js";
+import { findSpans, luhnValid } from "./detectors.js";
 import { redact } from "./redact.js";
 
 const KEY = ["test", "hmac", "key"].join("-");
@@ -165,6 +165,51 @@ describe("redact", () => {
       findSpans(input);
       expect(performance.now() - start).toBeLessThan(200);
     }
+  });
+
+  it("keeps epoch timestamps in milliseconds, microseconds and nanoseconds", () => {
+    const start = Date.UTC(2026, 11, 1);
+    let luhnHits = 0;
+    for (let i = 0; i < 2_000; i++) {
+      const ms = String(start + i * 7_919);
+      for (const digits of [ms, `${ms}000`, `${ms}000000`]) {
+        if (luhnValid(digits)) luhnHits += 1;
+        const text = JSON.stringify({ id: "T-1", createdAt: Number(ms), raw: digits });
+        expect(redact(text, KEY).text).toBe(text);
+      }
+    }
+    expect(luhnHits).toBeGreaterThan(300);
+  });
+
+  it.each([
+    ["a compact date and time", "20261224103005"],
+    ["an order id", "9000000000000001"],
+    ["a 13-digit number that starts with 5", "5555555555554"],
+  ])("keeps %s that passes the checksum", (_, digits) => {
+    const near = [...Array(10).keys()].map((d) => digits.slice(0, -1) + d).find(luhnValid);
+    expect(near).toBeDefined();
+    expect(redact(`ref ${near} end`, KEY).text).toBe(`ref ${near} end`);
+  });
+
+  it.each([
+    ["Visa", "4111111111111111"],
+    ["Visa, 13 digits", "4222222222222"],
+    ["Mastercard", "5555555555554444"],
+    ["Mastercard, 2-series", "2223003122003222"],
+    ["American Express", "378282246310005"],
+    ["Discover", "6011111111111117"],
+    ["Diners Club", "30569309025904"],
+    ["JCB", "3530111333300000"],
+    ["UnionPay", "6200000000000005"],
+    ["Maestro", "6759649826438453"],
+  ])("still redacts a card number: %s", (_, card) => {
+    expect(redact(`card ${card} end`, KEY).text).toBe("card [CARD_1] end");
+  });
+
+  it("keeps the digits after a decimal point", () => {
+    const text = '{"lat":"37.4155550123","lng":-122.4155550123,"score":0.4111111111111111}';
+    expect(redact(text, KEY).text).toBe(text);
+    expect(redact("1. 4155552671 2.(415) 555-2671", KEY).counts.phone).toBe(2);
   });
 
   it("rejects an empty key", () => {

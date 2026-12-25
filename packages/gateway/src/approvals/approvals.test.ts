@@ -354,6 +354,35 @@ describe.skipIf(!dbAvailable)("approval service on Postgres", () => {
   );
 
   it(
+    "reports an approved call that ran but was not recorded, and never runs it again",
+    async () => {
+      const before = await refunds();
+      const p = await pending();
+      const client = await t.owner.pool.connect();
+      const holding = await make(policy, {
+        classify: async () => {
+          await client.query("select pg_advisory_lock($1)", [AUDIT_LOCK_ID]);
+          return { score: 0, verdict: "clean", signals: [], classifier: "heuristic" };
+        },
+      });
+      const decision = { id: p.approvalId, operatorId: approver, decision: "approve" as const };
+      let res;
+      try {
+        res = await holding.decideApproval(decision);
+      } finally {
+        await client.query("select pg_advisory_unlock_all()");
+        client.release();
+        await holding.close();
+      }
+      expect(res).toEqual({ ok: false, error: "audit_unrecorded" });
+      expect(await refunds()).toBe(before + 1);
+      expect(await gw.decideApproval(decision)).toEqual({ ok: false, error: "conflict" });
+      expect(await refunds()).toBe(before + 1);
+    },
+    TIMEOUT,
+  );
+
+  it(
     "a quarantined approved output is withheld and reported as quarantined",
     async () => {
       const p = await pending();
