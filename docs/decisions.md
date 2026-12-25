@@ -41,6 +41,8 @@ An append-only log cannot remove a value that redaction missed, so audit bodies 
 Fingerprints are HMAC-SHA256 with `AUDIT_HMAC_KEY` so short outputs (an SSN alone) cannot be reversed by dictionary.
 Redacted outputs go to `tool_results`, a purgeable table outside the chain.
 
+Updated 2026-12-24: the variable is named `GATEWAY_HMAC_KEY`.
+
 ## ADR-009 Tail truncation needs an anchor (2026-12-01)
 
 A hash chain alone cannot detect deletion of its newest rows. The gateway appends an anchor row every 50 events and on shutdown, and `verify --anchor` checks a `seq:hash` kept elsewhere. (Corrected 2026-12-24: only the shutdown anchor is logged; see ADR-224.)
@@ -56,6 +58,8 @@ Roles are declared by the policy, which replaces the scaffold's `RoleSchema` enu
 
 Per role and tool, the limiter counts allowed `call.decided` events in the window and appends the new one in the same transaction under a per-(role, tool) advisory lock.
 No in-memory counters, so the gateway and web processes agree and a restart does not reset limits. Cost is one indexed count per call, measured in the latency bench.
+
+Corrected 2026-12-24: the count is not indexed. `audit_events` has only its primary key, so the count reads the table and its cost grows with the log. The latency bench does not cover a large log.
 
 ## ADR-012 Approval flow (2026-12-01)
 
@@ -170,6 +174,8 @@ Eight weighted signals sum to a score capped at 1; quarantine at 0.6, so one str
 The untrusted wrapper is adapted from pr-review-copilot with a per-call random nonce, so content cannot forge the closing line.
 The claude-cli classifier takes the max of its score and the heuristic score; timeout or malformed output returns the heuristic verdict with `classifier: "error"`.
 
+Updated 2026-12-24: there are nine signals since `agent_directive` was added. It scores 0.6, so it quarantines alone, as instruction override does.
+
 ## ADR-120 Redactor is pure and takes the key as an argument (2026-12-01)
 
 `redact(text, hmacKey)` reads no env. The pipeline passes `AUDIT_HMAC_KEY`; tests pass a runtime-built key. The fingerprint is HMAC-SHA256 of the redacted text, so it holds no raw value.
@@ -177,6 +183,8 @@ The claude-cli classifier takes the max of its score and the heuristic score; ti
 ## ADR-121 Detectors are regex plus validators, longest match wins (2026-12-01)
 
 Cards need a Luhn check and 13 to 19 digits, SSNs reject area 000, 666, 900-999, group 00 and serial 0000, phones reject letter or hyphen prefixes so order ids stay intact. Overlapping spans resolve by length, then position. Placeholders are `[TYPE_n]`, numbered per type in text order. The AWS pattern accepts lowercase after `AKIA` so `synthSecret("aws")` matches.
+
+Updated 2026-12-24: cards also need an issued prefix (ADR-229), and matching runs on decoded, normalized text (ADR-227).
 
 ## ADR-130 Fake CRM seed lives in shared (2026-12-01)
 
@@ -274,6 +282,8 @@ A pending row past `expires_at` is marked `expired` by the first decision attemp
 
 `tool_results` stores only text, quarantine flag and signal ids. The view joins `call.completed` by `traceId` for per-type counts, `outputFp`, tool and the audit seq. A result without a matching event shows "Not recorded". No schema change.
 
+Updated 2026-12-24: for an approved call the view reads the `approval.executed` event, matched by approval id.
+
 ## ADR-161 Quarantined output is withheld (2026-12-01)
 
 The stored text of a quarantined result still holds the injection payload. The detail page shows status, signal ids and fingerprint, and never renders the text. Clean results render the redacted text with `[TYPE_n]` placeholders in `<mark>`.
@@ -298,6 +308,8 @@ The bearer token is hashed (sha256) and looked up in `agent_keys`; the key's `ro
 
 Unknown or absent tokens write no audit row, so an unauthenticated caller cannot grow the chain. A revoked key is a known actor, so its attempt is recorded with key id and role, never the token.
 
+Updated 2026-12-24: a revoked key is recorded at most once per minute (ADR-228).
+
 ## ADR-152 Per-request low-level Server, role-filtered tools (2026-12-01)
 
 Each POST builds a stateless `Server` and `StreamableHTTPServerTransport` (JSON responses). `tools/list` returns upstream tools whose rule for the role is not `deny`, plus `gateway_approval_status`. Policy still decides every call. Malformed call requests map to a clean `isError` result.
@@ -306,9 +318,13 @@ Each POST builds a stateless `Server` and `StreamableHTTPServerTransport` (JSON 
 
 Boot inserts the policy into `policy_versions` and appends `policy.loaded`. A different sha under an existing version aborts startup. `serve` swaps the owner URL for the `mcpgw_app` role and refuses to start if `current_user` differs. SIGTERM appends an `anchor` event, closes, exits 0.
 
+Corrected 2026-12-24: `serve` connects as `mcpgw_app`, but there is no `current_user` check at startup.
+
 ## ADR-154 Oversize upstream output is withheld, not cut (2026-12-01)
 
 Upstream text longer than 65,536 characters (`maxOutputChars`) is dropped before redact and classify. The call ends `denied` with rule `upstream.output_too_large` and a `call.completed` audit row. Cutting first would split a PII value across the boundary and leak the fragment; failing closed bounds regex and classifier cost without that risk.
+
+Updated 2026-12-24: the call now ends `failed`, not `denied`, because it ran (ADR-230).
 
 ## ADR-180 One image build for gateway and setup (2026-12-01)
 
@@ -317,6 +333,8 @@ Upstream text longer than 65,536 characters (`maxOutputChars`) is dropped before
 ## ADR-181 Next standalone with workspace tracing root (2026-12-01)
 
 `apps/web` sets `output: "standalone"` and `outputFileTracingRoot` to the repo root so the workspace packages are traced into the bundle. The web image copies only `.next/standalone`, `.next/static` and `public`.
+
+Updated 2026-12-24: `output` is `standalone` only when `BUILD_STANDALONE=1`, which `Dockerfile.web` sets, and the image has no `public` directory to copy.
 
 ## ADR-182 Bind 0.0.0.0 only in the container (2026-12-01)
 
@@ -341,6 +359,8 @@ The dev-only db file becomes the full stack file. The db stays reachable on `127
 ## ADR-172 Args are shown redacted only (2026-12-01)
 
 `listApprovals` runs `redact()` over the stored args before they leave the query layer, so components never receive the raw object. It redacts each string leaf, not the serialised JSON, because an escaped newline defeats the detectors' lookbehind. A DB test plants an email in the args and asserts it is absent from the list.
+
+Superseded 2026-12-24 (ADR-227): the arguments are now serialised first and then redacted, because detection reads decoded text and the field name gives context. Hidden characters are shown as markers.
 
 ## ADR-173 Risk context comes from the audit chain (2026-12-01)
 
@@ -418,6 +438,8 @@ The web app imports no model client. The gateway server builds with the heuristi
 
 `e2e/a11y.spec.ts` runs @axe-core/playwright (WCAG 2.0 to 2.2 A and AA plus best-practice tags) on /login and the five signed-in pages plus the 404, in light and dark, and fails on any serious or critical finding. The package is a web devDependency. The e2e job is not in CI yet; the spec runs under `pnpm test:e2e` against a production build.
 
+Updated 2026-12-24: the e2e job now runs in CI.
+
 ## ADR-202 The OG image is generated at build from the dark tokens (2026-12-01)
 
 `opengraph-image.tsx` uses `next/og` (bundled, no network) and prerenders to a static PNG. Colors come from `lib/og-tokens.ts`, and a test pins them to tokens.css. The route is public in the proxy matcher because link unfurlers carry no session; the image holds no data.
@@ -433,6 +455,8 @@ Eval numbers come from `packages/gateway/evals/results/*.json`. Latency, test co
 ## ADR-207 Next metadataBase follows the Vercel host (2026-12-01)
 
 `siteUrl()` returns `https://` plus `VERCEL_PROJECT_PRODUCTION_URL`, then `VERCEL_URL`, and falls back to `http://localhost:3000`. The root layout sets `metadataBase` from it, so `og:image` is absolute against the deployment host instead of localhost. The deployment stays behind Deployment Protection, so the image is visible to signed-in viewers only.
+
+Superseded 2026-12-02 (ADR-222): the deployment is public, so the image is too.
 
 ## ADR-210 Tool-call args are bounded and checked before storage (2026-12-01)
 
@@ -458,6 +482,8 @@ Context: the owner will make the web deployment public. The app was built to sit
 Decision: one env switch, off by default. `proxy.ts` calls `demoGuard` first: deny by default, GET/HEAD on an explicit path list only, every other method answers 403 `{"error":"demo_read_only"}`, unknown paths 404, bodies over 1 KiB 413, per-IP in-memory limit (120/min, 10/min on `/api/audit/verify`, per instance). The session is a synthetic viewer, so approver paths stay closed. Server actions also call `assertWritable()`. The DB user is a SELECT-only role (`docs/demo-readonly-role.sql`).
 Mutating entry points found: server actions `login`, `logout`, `decideApprovalAction` (and `getGateway`, the only write path to the DB); no mutating route handler exists in `apps/web`. `POST /mcp` lives in the gateway service, which is not deployed. `verifyAuditChain` is a read, so demo mode serves it as `GET /api/audit/verify`.
 Rejected: a Postgres counter table (the demo role must not write; a Vercel firewall rule is the hard limit, see `docs/publish-demo.md`); per-call-site checks (a new route could forget one).
+
+Updated 2026-12-24: the repository and the demo are public since 2026-12-02. The limit now counts an IPv6 /64 as one client (ADR-231).
 
 ## ADR-223 Demo mode blocks outbound HTTP and replays recorded data (2026-12-02)
 
@@ -504,6 +530,8 @@ Context: one number in ten passes the Luhn check, so about 10% of epoch timestam
 Decision: a card must start with a prefix that card networks issue, and a 13-digit card must start with 4. Unseparated digits after a decimal point are not read as a card or a phone number. When a placeholder replaces a bare number in JSON it takes the whole number and is written as a string, also in JSON nested inside a JSON string.
 Limits: a 10-digit id with the shape of a US phone number is still redacted. A card or phone number written without separators right after a digit and a point ("2.4111...") is read as a decimal. A placeholder gets no quotes, and the JSON is then invalid, for a number inside an array of nested JSON, and for JSON that follows prose with an opening bracket and an odd number of double quotes on the same line. The prefixes cover Visa, Mastercard, American Express, Discover, Diners Club, JCB (with 1800 and 2131), UnionPay, Maestro, RuPay (with 81 and 82) and Troy (9792). Other ranges are not redacted any more, for example UATP (1), Uzcard (8600) and Humo (9860).
 The four eval suites were re-run after each change to the detectors on 2026-12-24 and the counts did not change. The datasets hold no timestamps, order ids or coordinates, so these cases have unit tests and no measured rate.
+
+Updated 2026-12-24: ADR-231 narrows the decimal exemption to bare JSON numbers, so the "2.4111..." limit above no longer applies to prose or strings.
 
 ## ADR-230 A call that reached the upstream is never reported as denied (2026-12-24)
 
