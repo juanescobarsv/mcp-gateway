@@ -31,10 +31,14 @@ const AnchorArg = z
   });
 
 const VerifyArgs = z
-  .object({ anchor: AnchorArg.optional(), "anchor-file": z.string().min(1).optional() })
+  .object({
+    anchor: AnchorArg.optional(),
+    "anchor-file": z.string().min(1).optional(),
+    "create-anchor-file": z.string().min(1).optional(),
+  })
   .strict()
-  .refine((a) => !(a.anchor && a["anchor-file"]), {
-    message: "use --anchor or --anchor-file, not both",
+  .refine((a) => Object.values(a).filter((v) => v !== undefined).length <= 1, {
+    message: "use only one of --anchor, --anchor-file and --create-anchor-file",
   });
 
 function saveAnchor(file: string, head: AuditRef): void {
@@ -49,14 +53,29 @@ export async function verifyCommand(
 ): Promise<number> {
   if (args.length % 2 !== 0) throw new Error("verify: a flag has no value");
   const flags = VerifyArgs.parse(parseFlags(args));
-  const file = flags["anchor-file"];
-  const anchor =
-    file && existsSync(file) ? AnchorArg.parse(readFileSync(file, "utf8").trim()) : flags.anchor;
+  const existing = flags["anchor-file"];
+  const created = flags["create-anchor-file"];
+  if (existing && !existsSync(existing)) {
+    write(
+      `error: anchor file not found: ${existing} (check the path, or use --create-anchor-file to trust the current chain)`,
+    );
+    return 3;
+  }
+  if (created && existsSync(created)) {
+    write(`error: anchor file already exists: ${created} (use --anchor-file to check against it)`);
+    return 3;
+  }
+  const file = existing ?? created;
+  const anchor = existing ? AnchorArg.parse(readFileSync(existing, "utf8").trim()) : flags.anchor;
   const { DATABASE_URL } = readEnv(DbEnvSchema.pick({ DATABASE_URL: true }), env);
   const { db, pool } = createDb(DATABASE_URL);
   try {
     const result = await verifyChain(db, { anchor });
     if (result.ok) {
+      if (created && !result.head) {
+        write("error: the audit log is empty, no anchor file created");
+        return 3;
+      }
       if (file && result.head) saveAnchor(file, result.head);
       const checked = anchor ? anchor.seq : "none (a full rewrite would not be detected)";
       write(`ok rows=${result.rows} head=${result.head?.seq ?? 0} anchor=${checked}`);
@@ -170,7 +189,7 @@ export async function main(
     }
   }
   console.error(
-    "usage: mcpgw verify [--anchor <seq>:<hash> | --anchor-file <path outside the database>] | mcpgw serve | mcpgw eval --suite pii|injection --split dev|heldout [--classifier claude-cli] | mcpgw demo --provider replay|claude-cli --script flow1|flow2|flow3 [--gateway-url <url>] | mcpgw sample (replay flows 1 to 3 in-process, once) | mcpgw bench [--calls 500] [--concurrency 10] [--runs 5] (appends audit rows to DATABASE_URL, use a scratch database)",
+    "usage: mcpgw verify [--anchor <seq>:<hash> | --anchor-file <path outside the database> | --create-anchor-file <new path>] | mcpgw serve | mcpgw eval --suite pii|injection --split dev|heldout [--classifier claude-cli] | mcpgw demo --provider replay|claude-cli --script flow1|flow2|flow3 [--gateway-url <url>] | mcpgw sample (replay flows 1 to 3 in-process, once) | mcpgw bench [--calls 500] [--concurrency 10] [--runs 5] (appends audit rows to DATABASE_URL, use a scratch database)",
   );
   return 2;
 }

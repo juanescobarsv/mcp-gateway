@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -470,7 +470,7 @@ describe.skipIf(!dbAvailable)("audit chain on Postgres", () => {
         const out: string[] = [];
         const verify = (...args: string[]) => verifyCommand(args, env, (l) => out.push(l));
 
-        expect(await verify("--anchor-file", file)).toBe(0);
+        expect(await verify("--create-anchor-file", file)).toBe(0);
         expect(out.at(-1)).toContain("anchor=none");
         await t.app.db.transaction((tx) => append(tx, event(7)));
         expect(await verify("--anchor-file", file)).toBe(0);
@@ -501,7 +501,45 @@ describe.skipIf(!dbAvailable)("audit chain on Postgres", () => {
         expect(readFileSync(file, "utf8")).toBe(saved);
         await expect(
           verify("--anchor-file", file, "--anchor", saved.trim()),
-        ).rejects.toThrow("not both");
+        ).rejects.toThrow("only one of");
+        rmSync(dir, { recursive: true });
+      },
+      TIMEOUT,
+    );
+
+    it(
+      "a missing anchor file fails and only --create-anchor-file writes a new one",
+      async () => {
+        const dir = mkdtempSync(join(tmpdir(), "mcpgw-anchor-"));
+        const file = join(dir, "head");
+        const out: string[] = [];
+        const verify = (...args: string[]) =>
+          main(["verify", ...args], { DATABASE_URL: t.ownerUrl }, (l) => out.push(l));
+
+        await t.reset();
+        expect(await verify("--create-anchor-file", file)).toBe(3);
+        expect(out.at(-1)).toContain("audit log is empty");
+        expect(existsSync(file)).toBe(false);
+
+        const head = await build(3);
+        expect(await verify("--anchor-file", file)).toBe(3);
+        expect(out.at(-1)).toContain(`anchor file not found: ${file}`);
+        expect(out.some((l) => l.startsWith("ok"))).toBe(false);
+        expect(existsSync(file)).toBe(false);
+
+        expect(await verify("--create-anchor-file", file)).toBe(0);
+        expect(readFileSync(file, "utf8")).toBe(`${head.seq}:${head.hash}\n`);
+        expect(await verify("--anchor-file", file)).toBe(0);
+        expect(out.at(-1)).toBe("ok rows=3 head=3 anchor=3");
+
+        const stale = `1:${"0".repeat(64)}\n`;
+        writeFileSync(file, stale);
+        expect(await verify("--create-anchor-file", file)).toBe(3);
+        expect(out.at(-1)).toContain("already exists");
+        expect(readFileSync(file, "utf8")).toBe(stale);
+
+        writeFileSync(file, "");
+        expect(await verify("--anchor-file", file)).toBe(3);
         rmSync(dir, { recursive: true });
       },
       TIMEOUT,
