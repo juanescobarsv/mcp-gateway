@@ -33,7 +33,7 @@ Fix: add `--tools ""` and assert the exact argv, as `firewall.test.ts:157` does 
 1. Fixed: tested in `pipeline.test.ts`. `settle` requires `status = 'approved'` (`pipeline.ts:206`). Removing the condition leaves 52 of 52 tests green. Test it or delete it.
 2. Accepted: stored approval args are not bound to the request. After an app-role `UPDATE approvals SET args`, `decideApproval` executed the changed args. `approval.requested` and `approval.decided` carry different `argsFp` values and `verifyChain` still reports ok (`packages/gateway/src/approvals/approvals.ts:45-55`, `:118`). No code path updates `args`. Compare against the requested fingerprint and fail closed.
 3. Accepted: abuse limits.
-   - A revoked key writes one append-only `auth.rejected` row per request (`packages/gateway/src/server/auth.ts:26-35`). 40 requests produced 40 rows.
+   - A revoked key writes one append-only `auth.rejected` row per request (`packages/gateway/src/server/auth.ts:26-35`). 40 requests produced 40 rows. Changed 2026-12-24: at most one row per key per minute (ADR-228).
    - An unknown token leaves no audit row and no log line (`auth.ts:25`).
    - The rate limit key is `role:tool` (`pipeline.ts:68-75`). Key `billing` used 5 refunds and key `billing2` was denied.
    - Allow rules without `rateLimit` and the status tool have no limit. The SDK caps a batch at 100 calls per request.

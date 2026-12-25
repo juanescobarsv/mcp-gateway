@@ -472,3 +472,14 @@ Rejected: an HMAC chain, because the gateway and the web process would both hold
 ## ADR-226 Login attempts are limited per account (2026-12-24)
 
 Ten attempts per minute per e-mail, in process memory, cleared by a successful login. A client address is not used because the app cannot know which proxy headers to trust. The cost is that someone can lock an account out for a minute at a time, and each web instance counts alone.
+
+## ADR-227 Detection reads decoded and normalized text (2026-12-24)
+
+Context: the pipeline screens serialized tool output, where escape sequences sit next to the values, and pasted text often holds Unicode dashes, no-break spaces and invisible characters. Detectors anchored on word boundaries were unreliable on both.
+Decision: `text/fold.ts` builds views of the text for matching: string escapes decoded (nested JSON too), Unicode dashes and spaces as a space, full-width digits as ASCII, hidden characters dropped or read as a space. Each view keeps offsets, so redaction cuts the original text and escaped JSON strings stay valid. The firewall scores the original and every view, and also decodes tag characters. Hidden characters are shown as markers in wrapped output and in the approval arguments.
+Rejected: walking the JSON leaves, because it loses the field name as context (`"ssn": "219099999"`), skips numbers, and does not cover several JSON parts or JSON inside prose.
+Limits: letters from other scripts that look like Latin ones are not mapped, and values split across separate fields are not joined.
+
+## ADR-228 One `auth.rejected` row per revoked key per minute (2026-12-24)
+
+Amends ADR-151. Each row takes the global audit lock, so repeated use of a revoked key slowed other agents. The interval is held in process memory, so each gateway process counts alone and a restart resets it. Every request still gets 401. The log no longer shows how many attempts were made.

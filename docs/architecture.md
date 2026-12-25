@@ -52,15 +52,15 @@ One gateway process, one Next.js admin, one Postgres (ADR-002). The gateway core
 
 ## 2. Call pipeline (tools/call)
 
-1. Authenticate: bearer token, sha256 lookup in `agent_keys`, yields `agentKeyId` and `role`. Unknown or revoked key: HTTP 401, audited.
+1. Authenticate: bearer token, sha256 lookup in `agent_keys`, yields `agentKeyId` and `role`. Unknown or revoked key: HTTP 401. A revoked key is audited at most once per minute (ADR-151, ADR-228).
 2. Policy: `decide(policy, role, tool, args)` returns `{effect, ruleId, reason}`. Effects: `allow`, `deny`, `needs_approval`. Unknown role or tool: deny. Tool names are matched exactly after NFC normalization; any other form is a different, unknown tool.
 3. Rate limit: in one transaction, take `pg_advisory_xact_lock(role, tool)`, count `call.decided` events with effect allow or needs_approval for the same role and tool in the window, append `call.decided` (ADR-011).
 4. Branch:
    - deny: return an MCP error result with the rule id. No upstream call.
    - needs_approval: insert an `approvals` row (status `pending`, args, args fingerprint), append `approval.requested`, return `{status: "pending_approval", approvalId}`. The agent polls the built-in `gateway_approval_status` tool, which returns the redacted, wrapped output once the call has executed (ADR-012, ADR-225).
    - allow: call the upstream tool through its MCP client.
-5. Redact the upstream text output: typed placeholders `[EMAIL_1]`, per-type counts, HMAC fingerprint of the redacted output (ADR-008, ADR-120).
-6. Firewall the redacted output: score and signal ids. At or above the threshold (and policy `injection: quarantine`): quarantine, and the model receives a notice with the quarantine id only. Otherwise wrap in untrusted-data delimiters (ADR-015).
+5. Redact the upstream text output, matching on decoded text with Unicode separators and hidden characters normalized (ADR-227): typed placeholders `[EMAIL_1]`, per-type counts, HMAC fingerprint of the redacted output (ADR-008, ADR-120).
+6. Firewall the redacted output: score and signal ids. At or above the threshold (and policy `injection: quarantine`): quarantine, and the model receives a notice with the quarantine id only. Otherwise mark hidden characters and wrap in untrusted-data delimiters (ADR-015, ADR-227).
 7. Store the redacted output in `tool_results` (purgeable). Append `call.completed` with counts, fingerprints, verdict and latency (total, upstream). Return.
 
 tools/list returns only the tools the role may call (allow or needs_approval) plus `gateway_approval_status`.
