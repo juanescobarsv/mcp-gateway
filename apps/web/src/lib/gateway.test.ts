@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const createDb = vi.fn((_url: string) => ({ db: {} }));
+const query = vi.fn(async () => ({ rows: [{ role: "mcpgw_app" }] }));
+const end = vi.fn(async () => undefined);
+const createDb = vi.fn((_url: string) => ({ db: {}, pool: { query, end } }));
 const createGateway = vi.fn(async () => ({}));
 vi.mock("@mcpgw/shared", async (orig) => ({ ...(await orig<object>()), createDb }));
 vi.mock("@mcpgw/gateway", async (orig) => ({
@@ -34,6 +36,14 @@ describe("getGateway", () => {
     expect(url.password).toBe(ENV.APP_DB_PASSWORD);
     expect(url.pathname).toBe("/mcpgw");
     expect(createGateway).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses a connection that is not the mcpgw_app role", async () => {
+    query.mockResolvedValueOnce({ rows: [{ role: "postgres" }] });
+    const { getGateway } = await import("./gateway");
+    await expect(getGateway()).rejects.toThrow("must connect as mcpgw_app");
+    expect(createGateway).not.toHaveBeenCalled();
+    expect(end).toHaveBeenCalledTimes(1);
   });
 
   it("fails without the app role password", async () => {
