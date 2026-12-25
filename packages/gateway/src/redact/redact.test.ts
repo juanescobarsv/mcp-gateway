@@ -202,6 +202,18 @@ describe("redact", () => {
     ["JCB", "3530111333300000"],
     ["UnionPay", "6200000000000005"],
     ["Maestro", "6759649826438453"],
+    ...(
+      [
+        ["Troy", "979200000000000"],
+        ["RuPay, 81", "810000000000000"],
+        ["RuPay, 82", "820000000000000"],
+        ["JCB, 1800", "18000000000000"],
+        ["JCB, 2131", "21310000000000"],
+      ] as const
+    ).map(([name, body]) => [
+      name,
+      [...Array(10).keys()].map((d) => `${body}${d}`).find(luhnValid) ?? "",
+    ]),
   ])("still redacts a card number: %s", (_, card) => {
     expect(redact(`card ${card} end`, KEY).text).toBe("card [CARD_1] end");
   });
