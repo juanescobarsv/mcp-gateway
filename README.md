@@ -1,5 +1,7 @@
 # MCP Gateway: policy, approval, redaction and audit between AI agents and company tools
 
+A checkpoint between AI agents and company tools: it decides, asks a person, redacts and records. In its test suites it blocked 87 of 87 access bypass attempts, but its injection filter caught only 21 of 72 held-out attacks, so it is not a defence on its own.
+
 > Public repository. Live demo: https://mcp-gateway-kappa.vercel.app/audit (public, read-only demo of recorded sample data, no live AI calls; the app shows the banner "Public demo: read-only, recorded data"). The screenshots below show the admin UI.
 
 ![Demo GIF, 9 seconds: operator sign-in, live calls feed, approval queue, quarantined tool result, audit browser and policies page of the MCP Gateway admin](docs/demo.gif)
