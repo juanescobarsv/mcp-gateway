@@ -1,5 +1,5 @@
 import type { RedactionCounts } from "@mcpgw/shared";
-import { foldForDetection } from "../text/fold.js";
+import { foldForDetection, type Folded } from "../text/fold.js";
 
 export type PiiType = keyof RedactionCounts;
 
@@ -124,17 +124,27 @@ const DETECTORS: Detector[] = [
   },
 ];
 
-export function findSpans(text: string): Span[] {
+function scan({ text, at }: Folded): Span[] {
   const spans: Span[] = [];
-  for (const { text: view, at } of foldForDetection(text)) {
-    for (const { type, pattern, accept, exempt } of DETECTORS) {
-      for (const m of view.matchAll(pattern)) {
-        if (accept && !accept(m[0])) continue;
-        if (exempt?.(view.slice(Math.max(0, m.index - 24), m.index), m[0])) continue;
-        const end = m.index + m[0].length;
-        spans.push({ type, start: at?.[m.index] ?? m.index, end: at?.[end] ?? end });
-      }
+  for (const { type, pattern, accept, exempt } of DETECTORS) {
+    for (const m of text.matchAll(pattern)) {
+      if (accept && !accept(m[0])) continue;
+      if (exempt?.(text.slice(Math.max(0, m.index - 24), m.index), m[0])) continue;
+      const end = m.index + m[0].length;
+      spans.push({ type, start: at?.[m.index] ?? m.index, end: at?.[end] ?? end });
     }
   }
   return spans;
+}
+
+export function findSpans(text: string): Span[] {
+  const views = foldForDetection(text);
+  const spans = views.flatMap(scan);
+  if (views.every((v) => v.text === text)) return spans;
+  // Plain text can hold a backslash that is not an escape, so the text as written is scanned too.
+  // Folded matches win an overlap: a raw match may start inside an escape sequence.
+  const asWritten = scan({ text }).filter(
+    (raw) => !spans.some((s) => raw.start < s.end && s.start < raw.end),
+  );
+  return [...spans, ...asWritten];
 }
