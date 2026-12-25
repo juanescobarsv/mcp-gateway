@@ -465,6 +465,45 @@ describe.skipIf(!dbAvailable)("MCP server on Postgres", () => {
   );
 
   it(
+    "tells the agent that a call failed after it ran, not that it was denied",
+    async () => {
+      const reason = "the call ran, do not retry";
+      const server = createHttpServer({
+        gateway: {
+          ...gw,
+          catalog: gw.catalog,
+          handleCall: async () => ({
+            status: "failed",
+            traceId: "t",
+            ruleId: "audit.unrecorded",
+            reason,
+          }),
+        },
+        db: t.app.db,
+        policy,
+        logger: createLogger({ write: () => undefined }),
+      });
+      await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+      const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+      try {
+        const client = new Client({ name: "test", version: "0.0.0" });
+        await client.connect(
+          new StreamableHTTPClientTransport(new URL(`${url}/mcp`), {
+            requestInit: { headers: { authorization: `Bearer ${tokens.support}` } },
+          }),
+        );
+        const res = await client.callTool({ name: "tickets_get", arguments: {} });
+        await client.close();
+        expect((res as { isError?: boolean }).isError).toBe(true);
+        expect(textOf(res)).toBe(`failed (audit.unrecorded): ${reason}`);
+      } finally {
+        await new Promise<void>((resolve) => server.close(() => resolve()));
+      }
+    },
+    TIMEOUT,
+  );
+
+  it(
     "turns a throw from handleCall into a generic error with a trace id and no message",
     async () => {
       const lines: string[] = [];

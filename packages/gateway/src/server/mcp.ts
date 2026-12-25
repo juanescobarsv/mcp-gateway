@@ -53,6 +53,8 @@ function render(outcome: CallOutcome): CallToolResult {
       return reply(outcome.content);
     case "denied":
       return reply(`denied (${outcome.ruleId}): ${outcome.reason}`, true);
+    case "failed":
+      return reply(`failed (${outcome.ruleId}): ${outcome.reason}`, true);
     case "pending_approval":
       return reply({
         status: "pending_approval",

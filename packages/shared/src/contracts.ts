@@ -79,8 +79,16 @@ export const CallOutcomeSchema = z.discriminatedUnion("status", [
     content: z.string(),
     redactions: RedactionCountsSchema,
   }),
+  /** The gateway refused the call and it did not run. */
   z.object({
     status: z.literal("denied"),
+    traceId: z.string(),
+    ruleId: z.string(),
+    reason: z.string(),
+  }),
+  /** The policy allowed the call, but there is no result; `reason` says whether it ran. */
+  z.object({
+    status: z.literal("failed"),
     traceId: z.string(),
     ruleId: z.string(),
     reason: z.string(),

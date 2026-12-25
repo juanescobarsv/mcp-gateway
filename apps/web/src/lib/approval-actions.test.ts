@@ -67,6 +67,14 @@ describe("decideApprovalAction", () => {
     expect(JSON.stringify(state)).not.toMatch(/pending/i);
   });
 
+  it("does not suggest another try when the call ran but was not recorded", async () => {
+    decideApproval.mockResolvedValue({ ok: false, error: "audit_unrecorded" });
+    const state = await run({ id: ID, decision: "approve" });
+    expect(state).toMatchObject({ ok: false, status: 503 });
+    expect(JSON.stringify(state)).toMatch(/ran/);
+    expect(JSON.stringify(state)).not.toMatch(/try again/i);
+  });
+
   it("propagates the login redirect when there is no session", async () => {
     requireApprover.mockRejectedValue(new Error("REDIRECT /login"));
     await expect(run({ id: ID, decision: "approve" })).rejects.toThrow("REDIRECT /login");
@@ -102,6 +110,7 @@ describe("decideApprovalAction", () => {
     ["conflict", 409],
     ["expired", 410],
     ["audit_unavailable", 503],
+    ["audit_unrecorded", 503],
   ] as const)("maps %s to %i", async (error, status) => {
     decideApproval.mockResolvedValue({ ok: false, error });
     expect(await run({ id: ID, decision: "approve" })).toMatchObject({ ok: false, status });

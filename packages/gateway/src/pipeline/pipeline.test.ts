@@ -294,9 +294,42 @@ describe.skipIf(!dbAvailable)("call pipeline on Postgres", () => {
           await g.close();
         }
         expect(release).toBeDefined();
-        expect(out).toMatchObject({ status: "denied", ruleId: "audit.unavailable" });
+        expect(out).toMatchObject({ status: "failed", ruleId: "audit.unrecorded" });
         expect(JSON.stringify(out)).not.toContain("Avery");
         expect(await tally(schema.toolResults)).toBe(before);
+      },
+      TIMEOUT,
+    );
+
+    it(
+      "tells the agent that a call with a side effect ran and must not be retried",
+      async () => {
+        let release: (() => Promise<void>) | undefined;
+        const g = await make(policy, {
+          async classify(text) {
+            release = await hold();
+            return heuristicClassifier.classify(text);
+          },
+        });
+        const alerts = await effects("alert");
+        let out: CallOutcome;
+        try {
+          out = await g.handleCall({
+            agentKeyId: keyId,
+            role: "ops",
+            tool: "alerts_post",
+            args: { channel: "ops", message: "once" },
+          });
+        } finally {
+          await release?.();
+          await g.close();
+        }
+        expect(await effects("alert")).toBe(alerts + 1);
+        expect(out).toMatchObject({ status: "failed", ruleId: "audit.unrecorded" });
+        if (out.status !== "failed") return;
+        expect(out.reason).toMatch(/the call ran.*do not retry/);
+        expect(await forTrace("call.decided", out.traceId)).toHaveLength(1);
+        expect(await forTrace("call.completed", out.traceId)).toHaveLength(0);
       },
       TIMEOUT,
     );
@@ -320,7 +353,7 @@ describe.skipIf(!dbAvailable)("call pipeline on Postgres", () => {
           tool: "tickets_get",
           args: { id: "T-100" },
         });
-        expect(out).toMatchObject({ status: "denied", ruleId: "upstream.error" });
+        expect(out).toMatchObject({ status: "failed", ruleId: "upstream.error" });
         const done = await forTrace("call.completed", out.traceId);
         expect(done).toHaveLength(1);
         expect(done[0]?.json.ruleId).toBe("upstream.error");
@@ -411,7 +444,7 @@ describe.skipIf(!dbAvailable)("call pipeline on Postgres", () => {
           tool: "tickets_get",
           args: { id: "T-100" },
         });
-        expect(out).toMatchObject({ status: "denied", ruleId: "pipeline.error" });
+        expect(out).toMatchObject({ status: "failed", ruleId: "pipeline.error" });
         expect(JSON.stringify(out)).not.toContain("Avery");
         const done = await forTrace("call.completed", out.traceId);
         expect(done).toHaveLength(1);
@@ -474,7 +507,7 @@ describe.skipIf(!dbAvailable)("call pipeline on Postgres", () => {
       for (const value of pii) {
         const straddle = "x".repeat(cap - 5) + value + "y".repeat(50);
         const out = await run(straddle);
-        expect(out).toMatchObject({ status: "denied", ruleId: "upstream.output_too_large" });
+        expect(out).toMatchObject({ status: "failed", ruleId: "upstream.output_too_large" });
         expect(JSON.stringify(out)).not.toContain(value.slice(0, 5));
         const done = await forTrace("call.completed", out.traceId);
         expect(done).toHaveLength(1);
@@ -646,7 +679,7 @@ describe.skipIf(!dbAvailable)("call pipeline on Postgres", () => {
         { effect: "allow", ruleId: "x", reason: "approved" },
         performance.now(),
       );
-      expect(out).toMatchObject({ status: "denied", ruleId: "audit.unavailable" });
+      expect(out).toMatchObject({ status: "failed", ruleId: "audit.unrecorded" });
       const [row] = await t.owner.db
         .select()
         .from(schema.approvals)

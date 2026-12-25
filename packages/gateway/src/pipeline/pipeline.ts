@@ -112,11 +112,12 @@ interface UpstreamResult {
   text: string;
   isError: boolean;
   oversize?: boolean;
+  notSent?: boolean;
 }
 
 async function callUpstream(deps: PipelineDeps, ctx: CallContext): Promise<UpstreamResult> {
   const client = deps.tools.get(ctx.tool);
-  if (!client) return { text: "", isError: true };
+  if (!client) return { text: "", isError: true, notSent: true };
   try {
     const res = await client.callTool({ name: ctx.tool, arguments: ctx.args }, undefined, {
       timeout: deps.upstreamTimeoutMs,
@@ -196,15 +197,18 @@ export async function executeCall(
   const traceId = base.traceId ?? "";
   const { approvalId } = base;
   const log = deps.logger.child(traceId);
-  const unavailable: CallOutcome = {
-    status: "denied",
-    traceId,
-    ruleId: "audit.unavailable",
-    reason: "audit log unavailable",
-  };
   const upstreamStart = performance.now();
   const upstream = await callUpstream(deps, ctx);
   const upstreamMs = performance.now() - upstreamStart;
+  // From here on nothing is "denied": that status tells the agent that the call did not run.
+  const unrecorded: CallOutcome = {
+    status: "failed",
+    traceId,
+    ruleId: "audit.unrecorded",
+    reason: upstream.isError
+      ? "the call may have run, but the audit log could not record it; check before retrying"
+      : "the call ran, but the audit log could not record it; output withheld, do not retry",
+  };
   const latency = () => ({ totalMs: performance.now() - started, upstreamMs });
   const kind = approvalId ? ("approval.executed" as const) : ("call.completed" as const);
   const completed = { ...base, kind, effect: "allow" as const, argsFp };
@@ -234,13 +238,22 @@ export async function executeCall(
       });
     } catch (error) {
       log.error("audit append failed", errorFields(error));
-      return unavailable;
+      return unrecorded;
     }
-    return { status: "denied", traceId, ruleId, reason };
+    return { status: "failed", traceId, ruleId, reason };
   };
 
-  if (upstream.oversize) return fail("upstream.output_too_large", "upstream output too large");
-  if (upstream.isError) return fail("upstream.error", "upstream call failed");
+  if (upstream.oversize) {
+    return fail("upstream.output_too_large", "the call ran, but its output is too large to return");
+  }
+  if (upstream.isError) {
+    return fail(
+      "upstream.error",
+      upstream.notSent
+        ? "no upstream serves this tool; the call did not run"
+        : "the upstream call failed or timed out; it may have run, check before retrying",
+    );
+  }
 
   let redacted: ReturnType<typeof redact>;
   let injection: { score: number; verdict: "clean" | "quarantined"; signals: string[] };
@@ -250,7 +263,10 @@ export async function executeCall(
     injection = { score, verdict, signals };
   } catch (error) {
     log.error("output screening failed", errorFields(error));
-    return fail("pipeline.error", "output screening failed");
+    return fail(
+      "pipeline.error",
+      "the call ran, but its output could not be screened; output withheld",
+    );
   }
   const quarantine = injection.verdict === "quarantined" && deps.policy.injection === "quarantine";
   let resultId: string;
@@ -279,7 +295,7 @@ export async function executeCall(
     });
   } catch (error) {
     log.error("audit append failed", errorFields(error));
-    return unavailable;
+    return unrecorded;
   }
   if (quarantine) {
     log.warn("output quarantined", { resultId });

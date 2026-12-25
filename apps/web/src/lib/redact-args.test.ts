@@ -27,7 +27,7 @@ describe("redactArgs", () => {
 
   it("redacts numbers and values that need their field name as context", () => {
     const out = redactArgs({ card: 4111111111111111, ssn: "219099999", note: "ok" }, KEY);
-    expect(out).toBe('{"card":[CARD_1],"ssn":"[SSN_1]","note":"ok"}');
+    expect(out).toBe('{"card":"[CARD_1]","ssn":"[SSN_1]","note":"ok"}');
   });
 
   it("shows hidden characters to the approver as markers", () => {
