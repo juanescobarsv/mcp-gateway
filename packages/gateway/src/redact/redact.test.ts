@@ -219,9 +219,28 @@ describe("redact", () => {
   });
 
   it("keeps the digits after a decimal point", () => {
-    const text = '{"lat":"37.4155550123","lng":-122.4155550123,"score":0.4111111111111111}';
-    expect(redact(text, KEY).text).toBe(text);
+    const json = '{"lat": 37.4155550123,"at":[-122.4155550123, 0.4111111111111111]}';
+    const pretty = JSON.stringify(JSON.parse(json), null, 2);
+    for (const text of [
+      json,
+      pretty,
+      `result: ${json}`,
+      JSON.stringify({ text: json }),
+      JSON.stringify({ text: JSON.stringify({ text: pretty }) }),
+    ])
+      expect(redact(text, KEY).text).toBe(text);
     expect(redact("1. 4155552671 2.(415) 555-2671", KEY).counts.phone).toBe(2);
+  });
+
+  it.each([
+    ["1.4111111111111111", "1.[CARD_1]"],
+    ["v2.378282246310005", "v2.[CARD_1]"],
+    ["ref 7.2025550123", "ref 7.[PHONE_1]"],
+    ["cards: 1.4111111111111111, 2.5555555555554444", "cards: 1.[CARD_1], 2.[CARD_2]"],
+    ['{"note":"1.4111111111111111"}', '{"note":"1.[CARD_1]"}'],
+    ['{"note": 1.4111111111111111 on file', '{"note": "[CARD_1]" on file'],
+  ])("redacts a number after a digit and a dot outside a bare JSON number: %s", (text, out) => {
+    expect(redact(text, KEY).text).toBe(out);
   });
 
   it("rejects an empty key", () => {

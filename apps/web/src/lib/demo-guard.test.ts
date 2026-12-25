@@ -99,6 +99,16 @@ describe("demo mode switch", () => {
     vi.unstubAllEnvs();
   });
 
+  it("proxy counts an IPv6 /64 as one client", () => {
+    vi.stubEnv("PUBLIC_DEMO", "1");
+    const visit = (ip: string) =>
+      proxy(req("/api/audit/verify", { headers: { "x-real-ip": ip } })).status;
+    for (let i = 0; i < LIMIT_HEAVY; i++) expect(visit(`2001:db8:1:2::${i + 1}`)).toBe(200);
+    expect(visit("2001:DB8:1:2:ffff::1")).toBe(429);
+    expect(visit("2001:db8:1:3::1")).toBe(200);
+    vi.unstubAllEnvs();
+  });
+
   it("proxy lets reads through without a session and redirects /login", () => {
     vi.stubEnv("PUBLIC_DEMO", "1");
     expect(proxy(req("/calls")).headers.get("x-middleware-next")).toBe("1");
