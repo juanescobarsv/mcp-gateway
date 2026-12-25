@@ -83,6 +83,7 @@ describe.skipIf(!process.env.DATABASE_URL)("redaction view over pipeline output"
       expect(detail).not.toBeNull();
       const html = renderToStaticMarkup(<RedactionDetailView result={detail!} />);
       expect(html).toContain("[EMAIL_1]");
+      expect(html).toContain("Undetected ones can remain");
       expect(detail?.counts).toMatchObject({ email: 1 });
       expect(detail?.outputFp).toMatch(/^[0-9a-f]{64}$/);
       expect(html).toContain(detail?.outputFp);
