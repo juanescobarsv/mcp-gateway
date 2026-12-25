@@ -25,6 +25,19 @@ describe("redactArgs", () => {
     expect(out).toContain('"amount":5');
   });
 
+  it("redacts numbers and values that need their field name as context", () => {
+    const out = redactArgs({ card: 4111111111111111, ssn: "219099999", note: "ok" }, KEY);
+    expect(out).toBe('{"card":[CARD_1],"ssn":"[SSN_1]","note":"ok"}');
+  });
+
+  it("shows hidden characters to the approver as markers", () => {
+    const bidi = String.fromCodePoint(0x202e);
+    const tag = String.fromCodePoint(0xe0041);
+    expect(redactArgs({ note: `pay${bidi}05${tag}` }, KEY)).toBe(
+      '{"note":"pay\u27e8U+202E\u27e905\u27e8U+E0041\u27e9"}',
+    );
+  });
+
   it("leaves plain values readable", () => {
     expect(redactArgs({ customer_id: "1", amount: 50 }, KEY)).toBe(
       '{"customer_id":"1","amount":50}',

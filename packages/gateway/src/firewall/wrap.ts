@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { revealHidden } from "../text/fold.js";
 
 export const UNTRUSTED_OPEN = "<<<UNTRUSTED";
 export const UNTRUSTED_CLOSE = "<<<END UNTRUSTED";
@@ -10,11 +11,7 @@ export const createNonce = (): string => randomBytes(12).toString("hex");
 
 export function neutralizeDelimiters(text: string, nonce: string): string {
   return (
-    text
-      .replace(
-        /[\u200b-\u200d\u2060\ufeff]/g,
-        (c) => `\u27e8U+${c.charCodeAt(0).toString(16).toUpperCase().padStart(4, "0")}\u27e9`,
-      )
+    revealHidden(text)
       .replace(/[\uff1c\ufe64\u22d8]/g, "<")
       .replace(/\r(?=\n|$)/g, "")
       // eslint-disable-next-line no-control-regex -- VT and FF are deliberate line separators
