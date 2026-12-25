@@ -4,14 +4,14 @@ Lighthouse 13.6.0, default mobile preset with simulated throttling, categories p
 Target: `next build && next start` (production, port 3300) on one laptop, against embedded Postgres 18.1 on port 5443 with the seed applied.
 3 runs per URL, fresh Chrome per run. Signed-in pages use a session cookie signed with the test secret. Date 2026-12-01.
 
-| Route | Performance (3 runs) | Accessibility | Best practices | SEO |
-| --- | --- | --- | --- | --- |
-| /login | 100, 100, 100 | 100, 100, 100 | 100, 100, 100 | 54 |
-| /calls | 100, 100, 100 | 100, 100, 100 | 100, 100, 100 | 54 |
-| /approvals | 100, 100, 100 | 100, 100, 100 | 100, 100, 100 | 54 |
-| /policies | 95, 100, 100 | 100, 100, 100 | 100, 100, 100 | 54 |
-| /audit | 100, 100, 100 | 100, 100, 100 | 100, 100, 100 | 54 |
-| /redactions | 100, 100, 100 | 100, 100, 100 | 100, 100, 100 | 54 |
+| Route       | Performance (3 runs) | Accessibility | Best practices | SEO |
+| ----------- | -------------------- | ------------- | -------------- | --- |
+| /login      | 100, 100, 100        | 100, 100, 100 | 100, 100, 100  | 54  |
+| /calls      | 100, 100, 100        | 100, 100, 100 | 100, 100, 100  | 54  |
+| /approvals  | 100, 100, 100        | 100, 100, 100 | 100, 100, 100  | 54  |
+| /policies   | 95, 100, 100         | 100, 100, 100 | 100, 100, 100  | 54  |
+| /audit      | 100, 100, 100        | 100, 100, 100 | 100, 100, 100  | 54  |
+| /redactions | 100, 100, 100        | 100, 100, 100 | 100, 100, 100  | 54  |
 
 Notes:
 
@@ -24,10 +24,10 @@ Notes:
 
 Lighthouse 13.6.0, same preset, 1 run per URL against https://mcp-gateway-kappa.vercel.app (the deployment live on that date, from one laptop). One run gives no spread.
 
-| Route | Performance | Accessibility | Best practices | SEO |
-| --- | --- | --- | --- | --- |
-| /calls | 98 | 100 | 100 | 100 |
-| /approvals | 98 | 100 | 100 | 100 |
-| /policies | 98 | 100 | 100 | 100 |
-| /audit | 98 | 100 | 100 | 100 |
-| /redactions | 98 | 100 | 100 | 100 |
+| Route       | Performance | Accessibility | Best practices | SEO |
+| ----------- | ----------- | ------------- | -------------- | --- |
+| /calls      | 98          | 100           | 100            | 100 |
+| /approvals  | 98          | 100           | 100            | 100 |
+| /policies   | 98          | 100           | 100            | 100 |
+| /audit      | 98          | 100           | 100            | 100 |
+| /redactions | 98          | 100           | 100            | 100 |

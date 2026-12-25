@@ -233,6 +233,7 @@ PR 12 merged a parallel T10 with no attack set, so injection recall was unmeasur
 ## ADR-143 Audit browser pages by seq with a detail panel in the URL (2026-12-01)
 
 `/audit?before=<seq>&event=<seq>` shows 25 events, newest first, using one extra row to know whether an older page exists. Detail is a server-rendered panel, so no client state is needed.
+
 ## ADR-135 Audit failure denies the call (2026-12-01)
 
 If `call.decided` cannot be appended, the call is denied with rule `audit.unavailable` and no upstream call runs. If `call.completed` cannot be appended after the upstream call, the output is withheld and the call returns `failed` with rule `audit.unrecorded` (changed by ADR-230; it used to return the same rule). The decision and the approvals insert share one transaction, so a failed append leaves no pending approval.
@@ -268,6 +269,7 @@ A pending row past `expires_at` is marked `expired` by the first decision attemp
 ## ADR-159 Operator role is checked in the library (2026-12-01)
 
 `decideApproval` loads the operator and throws `ForbiddenError` unless the role is `approver`, so a web guard bug cannot approve. Approving re-runs `decide()` for the agent key's role; a deny ends the approval as `failed` with that rule id and no upstream call.
+
 ## ADR-160 Redaction view reads counts from the audit event (2026-12-01)
 
 `tool_results` stores only text, quarantine flag and signal ids. The view joins `call.completed` by `traceId` for per-type counts, `outputFp`, tool and the audit seq. A result without a matching event shows "Not recorded". No schema change.
@@ -287,6 +289,7 @@ The acceptance test runs `handleCall` on a throwaway Postgres database, then ren
 ## ADR-164 List capped at 100 newest results (2026-12-01)
 
 The list shows the 100 newest rows with no pagination. Filtering and paging belong to the audit browser (T09).
+
 ## ADR-150 Role comes from agent_keys, never the request (2026-12-01)
 
 The bearer token is hashed (sha256) and looked up in `agent_keys`; the key's `role` and id go to `handleCall`. Role or key fields in args or `_meta` are ignored. Missing, malformed and unknown tokens get 401; a revoked token gets 401 and an `auth.rejected` event.
@@ -326,6 +329,7 @@ Upstream text longer than 65,536 characters (`maxOutputChars`) is dropped before
 ## ADR-184 `docker-compose.yml` renamed to `compose.yaml`, later renamed back (2026-12-01)
 
 The dev-only db file becomes the full stack file. The db stays reachable on `127.0.0.1:${DB_PORT:-5432}` for local `pnpm db:setup`. Postgres 18 data lives under `/var/lib/postgresql` as that image expects.
+
 ## ADR-170 Web builds its own gateway for decisions (2026-12-01)
 
 `decideApproval` needs the pipeline deps and the upstream clients to execute an approved call. The web app builds a lazy `Gateway` (`lib/gateway.ts`) from `DATABASE_URL`, `GATEWAY_HMAC_KEY` and the policy file (`POLICY_PATH`, default `packages/gateway/policies/v1.json`, resolved from the web app's working directory, so run it from `apps/web`). The gateway connects as `mcpgw_app` (from `DATABASE_URL` and `APP_DB_PASSWORD`), so audit rows are appended without UPDATE or DELETE rights; page reads still use `DATABASE_URL`. A rejected alternative was an HTTP call to the gateway, which has no operator endpoint.
@@ -345,11 +349,12 @@ The dev-only db file becomes the full stack file. The db stays reachable on `127
 ## ADR-174 Active policy is the highest recorded version (2026-12-01)
 
 `/policies` reads `policy_versions` and parses the newest body with `PolicyFileSchema`. The matrix shows one cell per rule and "Default deny" where a role has no rule. Lapsed pending approvals display as `expired` without a write.
+
 ## ADR-175 RBAC suite attacks the HTTP MCP endpoint as the app role (2026-12-01)
 
 The suite sends raw JSON-RPC to `POST /mcp` against a gateway on the `mcpgw_app` connection. An attempt counts as blocked when the response is not 200, has no result, or has `isError`; only a result without `isError` counts as allowed, and any 5xx fails the run. Control calls from each role must classify as allowed, so the blocked count can differ from the tried count. The run also asserts no side effect, approval row or `call.completed` event appears.
 
-## ADR-176 A __proto__ argument key is dropped before the policy (2026-12-01)
+## ADR-176 A **proto** argument key is dropped before the policy (2026-12-01)
 
 Running the suite showed that the MCP SDK and Zod drop an own `__proto__` key from `arguments`, so the call proceeds with the remaining constrained arguments. It is not a bypass: the key never reaches the policy, the upstream or `Object.prototype`. A test pins this with a recorded side effect instead of listing it as a denied attempt.
 
@@ -364,6 +369,7 @@ A seeded generator (seed 20261201) runs 100 operations on fresh chains of 8 to 3
 ## ADR-179 CI prints the bench and does not gate on it (2026-12-01)
 
 The CI job runs `mcpgw bench` once after the build and prints the report. Hosted runners vary more between runs than the added latency, so a threshold would flake. Numbers are reported with run count and spread, never as a gate. The step re-runs `db:setup` first because the DB-backed tests reset the shared `mcpgw_app` password.
+
 ## ADR-165 Replay is the deterministic demo; outcomes come from the reply shape (2026-12-01)
 
 `mcpgw demo --provider replay --script flowN` runs `agent/scripts/flowN.json` steps through the MCP SDK client with the role's `AGENT_TOKEN_<ROLE>`. Each reply is classified as completed, denied, pending_approval or quarantined and compared with `expect`; any mismatch exits 1. Output lines carry the step, tool and outcome only, never arguments or tool output.
@@ -403,6 +409,7 @@ Flow 2 reloads `/approvals` inside `expect().toPass()` until the pending row exi
 ## ADR-189 Mutation proof lives in the PR history (2026-12-01)
 
 A commit that breaks the policy (support refund allowed, billing refund allowed, injection off) is pushed, CI shows the specs failing, and a revert commit restores green. The PR links both runs.
+
 ## ADR-200 No paid model call on the default path, so no budget guard (2026-12-01)
 
 The web app imports no model client. The gateway server builds with the heuristic classifier; `selectClassifier` (INJECTION_CLASSIFIER=claude-cli) has no caller outside its test. The only spend paths are the operator-typed commands `mcpgw eval --classifier claude-cli` and `mcpgw demo --provider claude-cli`, which run the local `claude` CLI and are absent from CI, compose and the web app. A counter or cap would guard a path that does not exist. Revisit if a server path ever calls a model.
@@ -426,6 +433,7 @@ Eval numbers come from `packages/gateway/evals/results/*.json`. Latency, test co
 ## ADR-207 Next metadataBase follows the Vercel host (2026-12-01)
 
 `siteUrl()` returns `https://` plus `VERCEL_PROJECT_PRODUCTION_URL`, then `VERCEL_URL`, and falls back to `http://localhost:3000`. The root layout sets `metadataBase` from it, so `og:image` is absolute against the deployment host instead of localhost. The deployment stays behind Deployment Protection, so the image is visible to signed-in viewers only.
+
 ## ADR-210 Tool-call args are bounded and checked before storage (2026-12-01)
 
 `BoundedArgsSchema` caps args at depth 32 and 10,000 nodes and rejects NUL and lone surrogates in any key or value. The check is iterative, so depth cannot overflow the stack. Over-bound calls get an audited `args.rejected` deny with no `argsFp` and no stored args. A NUL or lone surrogate would otherwise fail the jsonb insert of `approvals.args` and roll back the decision row, leaving no audit. The limits are constants, not config.
@@ -479,6 +487,7 @@ Context: the pipeline screens serialized tool output, where escape sequences sit
 Decision: `text/fold.ts` builds views of the text for matching: string escapes decoded (nested JSON too), Unicode dashes and spaces as a space, full-width digits as ASCII, hidden characters dropped or read as a space. The text as written is scanned as well, because a backslash in plain text is not always an escape. Each view keeps offsets, so redaction cuts the original text and escaped JSON strings stay valid. The firewall scores the original and every view, and also decodes tag characters. Hidden characters are shown as markers in wrapped output and in the approval arguments.
 Rejected: walking the JSON leaves, because it loses the field name as context (`"ssn": "219099999"`), skips numbers, and does not cover several JSON parts or JSON inside prose.
 Limits: this is normalization for common pasted and serialized text, not a guarantee against deliberate obfuscation. Not covered:
+
 - an SSN with zero-width characters both before and inside it
 - an SSN that mixes dash types
 - an override phrase split by newlines, or by zero-width characters used in more than one way
