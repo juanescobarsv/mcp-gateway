@@ -64,6 +64,21 @@ describe("redact on serialized tool output", () => {
   });
 });
 
+describe("redact on plain text that only looks escaped", () => {
+  const body = "Q7x".repeat(8);
+  it.each([
+    ["rk_live key", ["rk_", "live_"].join("") + body, body],
+    ["rk_test key", ["rk_", "test_"].join("") + body, body],
+    ["labelled number", "tax id 219099999", "219099999"],
+  ])("%s right after a literal backslash", (_, value, secret) => {
+    for (const lead of [BACKSLASH, `C:${BACKSLASH}keys${BACKSLASH}`, BACKSLASH.repeat(2)]) {
+      const result = redact(`see ${lead}${value} end`, KEY);
+      expect(result.text).not.toContain(secret);
+      expect(Object.values(result.counts).reduce((a, b) => a + b)).toBe(1);
+    }
+  });
+});
+
 describe("redact on Unicode separators and hidden characters", () => {
   it.each([
     ["ssn", ["219", "09", "9999"].join(NB_HYPHEN)],
