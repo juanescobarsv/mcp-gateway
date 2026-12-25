@@ -461,7 +461,8 @@ Rejected: a replay-by-exact-input adapter in the web app, because there is nothi
 
 The hash is an unkeyed SHA-256 with a public genesis, so the table owner can disable the trigger, change a row and recompute every later hash. `mcpgw verify` alone reports such a chain as ok; the earlier claim that it catches this attacker was wrong.
 `verify --anchor-file <path>` compares the chain with the head saved by the last good run and then saves the new head. Without an anchor the output says `anchor=none`. Shutdown also logs its anchor.
-Limits: rows appended after the last saved head are not covered, the file must live where the database owner cannot write, and the first run trusts the chain it finds.
+Limits: rows appended after the last saved head are not covered, the file must live where the database owner cannot write, and the run that creates the file trusts the chain it finds.
+Corrected 2026-12-24: a missing or mistyped path used to pass with `anchor=none` and save the current head. `--anchor-file` now exits 3 when the file is missing. `--create-anchor-file <path>` creates it, and refuses an existing file or an empty log.
 Rejected: an HMAC chain, because the gateway and the web process would both hold the key and every stored hash would change.
 
 ## ADR-225 The status tool returns the output of an executed call (2026-12-24)
