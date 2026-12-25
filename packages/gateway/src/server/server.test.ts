@@ -164,6 +164,25 @@ describe.skipIf(!dbAvailable)("MCP server on Postgres", () => {
   );
 
   it(
+    "records a revoked key once per minute however often it is used",
+    async () => {
+      const revoked = token();
+      const [key] = await t.owner.db
+        .insert(schema.agentKeys)
+        .values({ label: "busy", role: "ops", tokenHash: sha256(revoked), revokedAt: new Date() })
+        .returning();
+      const list = { jsonrpc: "2.0", id: 1, method: "tools/list" };
+      const responses = await Promise.all(Array.from({ length: 20 }, () => post(list, revoked)));
+      expect(responses.map((r) => r.status)).toEqual(Array(20).fill(401));
+      const rejected = (await events("auth.rejected")).filter(
+        (e) => e.actor.type === "agent" && e.actor.keyId === key?.id,
+      );
+      expect(rejected).toHaveLength(1);
+    },
+    TIMEOUT,
+  );
+
+  it(
     "takes the role from the key, never from the request",
     async () => {
       const client = await connect(tokens.support);

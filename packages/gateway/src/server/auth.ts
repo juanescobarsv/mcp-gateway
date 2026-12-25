@@ -8,6 +8,10 @@ export interface AgentIdentity {
   role: string;
 }
 
+const REJECTED_AUDIT_INTERVAL_MS = 60_000;
+/** Last audited rejection per revoked key. It holds one entry per revoked key that is still used. */
+const rejectedAt = new Map<string, number>();
+
 const BEARER = /^Bearer\s+(\S+)$/i;
 
 export async function authenticate(
@@ -24,6 +28,9 @@ export async function authenticate(
     .where(eq(schema.agentKeys.tokenHash, tokenHash));
   if (!key) return null;
   if (key.revokedAt) {
+    const now = Date.now();
+    if (now - (rejectedAt.get(key.id) ?? -Infinity) < REJECTED_AUDIT_INTERVAL_MS) return null;
+    rejectedAt.set(key.id, now);
     try {
       await db.transaction((tx) =>
         append(tx, {
@@ -34,6 +41,7 @@ export async function authenticate(
         }),
       );
     } catch (error) {
+      rejectedAt.delete(key.id);
       logger.error("auth.rejected append failed", {
         error: error instanceof Error ? error.name : "unknown",
       });
