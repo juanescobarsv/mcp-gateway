@@ -111,6 +111,7 @@ describe("decideApprovalAction", () => {
     ["expired", 410],
     ["audit_unavailable", 503],
     ["audit_unrecorded", 503],
+    ["config_mismatch", 503],
   ] as const)("maps %s to %i", async (error, status) => {
     decideApproval.mockResolvedValue({ ok: false, error });
     expect(await run({ id: ID, decision: "approve" })).toMatchObject({ ok: false, status });

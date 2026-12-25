@@ -242,13 +242,23 @@ describe.skipIf(!dbAvailable)("MCP server on Postgres", () => {
   );
 
   it(
-    "maps malformed arguments to a clean error without a stack",
+    "maps a malformed call to a clean error without a stack and audits the denial",
     async () => {
       const call = (params: unknown) =>
         post({ jsonrpc: "2.0", id: 7, method: "tools/call", params }, tokens.support);
+      const before = (await events("call.decided")).length;
       const nonObject = await call({ name: "tickets_get", arguments: "oops" });
       const emptyName = await call({ name: "", arguments: {} });
-      for (const res of [nonObject, emptyName]) {
+      const noParams = await call(undefined);
+      const denied = (await events("call.decided")).slice(before);
+      expect(denied.map((e) => e.ruleId)).toEqual([
+        "request.invalid",
+        "tool.invalid",
+        "request.invalid",
+      ]);
+      expect(denied.map((e) => e.effect)).toEqual(["deny", "deny", "deny"]);
+      expect(JSON.stringify(denied)).not.toContain("oops");
+      for (const res of [nonObject, emptyName, noParams]) {
         expect(res.status).toBeLessThan(500);
         const raw = await res.text();
         expect(raw).not.toMatch(/ZodError|\sat\s.+\.(ts|js):\d+/);
@@ -261,19 +271,30 @@ describe.skipIf(!dbAvailable)("MCP server on Postgres", () => {
   );
 
   it(
-    "rejects tool names outside the allowed shape before the pipeline",
+    "rejects tool names outside the allowed shape and audits the denial without the name",
     async () => {
       const before = (await events("call.decided")).length;
       const client = await connect(tokens.support);
-      for (const name of ["Tickets_Get", "x".repeat(65), "tickets-get", "a b"]) {
+      const names = ["Tickets_Get", "x".repeat(65), "tickets-get", "a b"];
+      for (const name of names) {
         const res = await client.callTool({ name, arguments: {} });
         expect(res.isError).toBe(true);
         expect(textOf(res)).toContain("unknown tool");
       }
-      expect((await events("call.decided")).length).toBe(before);
+      const denied = (await events("call.decided")).slice(before);
+      expect(denied).toHaveLength(names.length);
+      for (const event of denied) {
+        expect(event).toMatchObject({
+          effect: "deny",
+          ruleId: "tool.invalid",
+          actor: { type: "agent", keyId: keyIds.support, role: "support" },
+        });
+        expect(event.tool).toBeUndefined();
+      }
+      for (const name of names) expect(JSON.stringify(denied)).not.toContain(name);
       await client.callTool({ name: "tickets_list", arguments: {} });
       await client.close();
-      expect((await events("call.decided")).length).toBe(before + 1);
+      expect((await events("call.decided")).length).toBe(before + names.length + 1);
     },
     TIMEOUT,
   );

@@ -49,7 +49,7 @@ describe("audit rows", () => {
       hash: "h7",
       prevHash: "h6",
     });
-    const row = toCallRow(d!);
+    const row = toCallRow(d);
     expect(row).toMatchObject({ seq: 7, tool: "tickets_get" });
     expect(row).not.toHaveProperty("argsFp");
     expect(row).not.toHaveProperty("hash");
@@ -69,9 +69,21 @@ describe("audit rows", () => {
     });
   });
 
-  it("drops rows whose body is not JSON or fails the schema and keeps valid ones", () => {
+  it("keeps a row whose body is not JSON or fails the schema, marked unreadable", () => {
     const rows = [stored(1), stored(2, "not json"), stored(3, { v: 2 }), stored(4)];
-    expect(parseEvents(rows).map((r) => r.seq)).toEqual([1, 4]);
+    const parsed = parseEvents(rows);
+    expect(parsed.map((r) => [r.seq, r.kind])).toEqual([
+      [1, "call.completed"],
+      [2, "unreadable"],
+      [3, "unreadable"],
+      [4, "call.completed"],
+    ]);
+    expect(parsed[1]).toMatchObject({ at: null, agent: "-", effect: null, hash: "h2" });
+  });
+
+  it("carries the outcome of a call", () => {
+    expect(parseEvent(stored(1, { ...body, outcome: "not_sent" })).outcome).toBe("not_sent");
+    expect(parseEvent(stored(2)).outcome).toBeNull();
   });
 
   it("parses the calls query: defaults, valid input and bad input", () => {

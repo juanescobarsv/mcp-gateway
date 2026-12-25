@@ -1,14 +1,15 @@
 import { randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { count, eq } from "drizzle-orm";
 import { AuditBodySchema, createLogger, schema, seedFakes } from "@mcpgw/shared";
 import { AUDIT_LOCK_ID, verifyChain } from "../audit/chain.js";
 import { createTestDb, dbAvailable, type TestDb } from "../audit/test-db.js";
 import type { Classifier } from "../firewall/index.js";
-import { createGateway, type Gateway } from "../pipeline/gateway.js";
+import { createGateway, type Gateway, type GatewayConfig } from "../pipeline/gateway.js";
 import { loadPolicy, type PolicyFile } from "../policy/index.js";
 import { createUpstreams } from "../upstreams/index.js";
+import { bootstrapPolicy } from "../server/boot.js";
 import { ForbiddenError } from "./approvals.js";
 
 const TIMEOUT = 30_000;
@@ -27,7 +28,7 @@ describe.skipIf(!dbAvailable)("approval service on Postgres", () => {
   const hmacKey = randomBytes(16).toString("hex");
   const logger = createLogger({ write: (l) => logLines.push(l) });
 
-  const make = (p: PolicyFile, classifier?: Classifier) =>
+  const make = (p: PolicyFile, classifier?: Classifier, overrides: Partial<GatewayConfig> = {}) =>
     createGateway({
       db: t.app.db,
       policy: p,
@@ -36,6 +37,7 @@ describe.skipIf(!dbAvailable)("approval service on Postgres", () => {
       hmacKey,
       logger,
       classifier,
+      ...overrides,
     });
 
   const refunds = async () => {
@@ -82,6 +84,7 @@ describe.skipIf(!dbAvailable)("approval service on Postgres", () => {
       .returning();
     approver = ops.find((o) => o.role === "approver")?.id ?? "";
     viewer = ops.find((o) => o.role === "viewer")?.id ?? "";
+    await bootstrapPolicy(t.app.db, policy, sha);
     const open = structuredClone(policy);
     const refund = open.roles.billing?.billing_refund;
     if (!refund) throw new Error("fixture policy has no billing refund rule");
@@ -455,6 +458,147 @@ describe.skipIf(!dbAvailable)("approval service on Postgres", () => {
       expect(await refunds()).toBe(before);
       const decided = (await auditKinds(out.traceId)).filter((b) => b.kind === "approval.decided");
       expect(decided[0]).toMatchObject({ effect: "deny", ruleId: "agent.revoked" });
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "answers a repeated request with the approval that is already waiting",
+    async () => {
+      const before = await refunds();
+      const first = await pending(61);
+      const repeats = await Promise.all([pending(61), pending(61), pending(61)]);
+      expect(repeats.map((r) => r.approvalId)).toEqual(Array(3).fill(first.approvalId));
+      const waiting = (await t.owner.db.select().from(schema.approvals)).filter(
+        (a) => (a.args as { amount: number }).amount === 61,
+      );
+      expect(waiting).toHaveLength(1);
+      for (const repeat of repeats) {
+        expect(await auditKinds(repeat.traceId)).toEqual([
+          expect.objectContaining({
+            kind: "call.decided",
+            effect: "needs_approval",
+            approvalId: first.approvalId,
+          }),
+        ]);
+      }
+      expect((await pending(62)).approvalId).not.toBe(first.approvalId);
+      const decision = { operatorId: approver, decision: "approve" as const };
+      expect(await gw.decideApproval({ id: first.approvalId, ...decision })).toMatchObject({
+        status: "executed",
+      });
+      expect(await refunds()).toBe(before + 1);
+      expect((await pending(61)).approvalId).not.toBe(first.approvalId);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "starts a new approval when the earlier identical one has expired or belongs to another key",
+    async () => {
+      const first = await pending(63);
+      await t.owner.db
+        .update(schema.approvals)
+        .set({ expiresAt: new Date(Date.now() - 1000) })
+        .where(eq(schema.approvals.id, first.approvalId));
+      const second = await pending(63);
+      expect(second.approvalId).not.toBe(first.approvalId);
+      const [other] = await t.owner.db
+        .insert(schema.agentKeys)
+        .values({ label: "other", role: "billing", tokenHash: randomBytes(8).toString("hex") })
+        .returning();
+      const theirs = await gw.handleCall({
+        agentKeyId: other?.id ?? "",
+        role: "billing",
+        tool: "billing_refund",
+        args: { customer_id: "1", amount: 63 },
+      });
+      expect(theirs).toMatchObject({ status: "pending_approval" });
+      expect(theirs).not.toMatchObject({ approvalId: second.approvalId });
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "does not approve with a policy or a key other than the gateway's, and still rejects",
+    async () => {
+      const before = await refunds();
+      const newer = { ...policy, version: policy.version + 1 };
+      const newerSha = "b".repeat(64);
+      const current = await make(newer, undefined, { policySha: newerSha });
+      const otherKey = await make(newer, undefined, {
+        policySha: newerSha,
+        hmacKey: randomBytes(16).toString("hex"),
+      });
+      try {
+        const p = await pending(64);
+        const approve = { id: p.approvalId, operatorId: approver, decision: "approve" as const };
+        await bootstrapPolicy(t.app.db, newer, newerSha);
+        const mismatch = { ok: false, error: "config_mismatch" };
+        expect(await gw.decideApproval(approve)).toEqual(mismatch);
+        expect(await otherKey.decideApproval(approve)).toEqual(mismatch);
+        expect((await row(p.approvalId))?.status).toBe("pending");
+        expect(await refunds()).toBe(before);
+        expect(await current.decideApproval(approve)).toMatchObject({ status: "executed" });
+        expect(await refunds()).toBe(before + 1);
+        const q = await pending(65);
+        const reject = { id: q.approvalId, operatorId: approver, decision: "reject" as const };
+        expect(await gw.decideApproval(reject)).toMatchObject({ status: "rejected" });
+      } finally {
+        // A restart on the older version makes it the current one again.
+        await bootstrapPolicy(t.app.db, policy, sha);
+        await current.close();
+        await otherKey.close();
+      }
+      const p = await pending(66);
+      expect(
+        await gw.decideApproval({ id: p.approvalId, operatorId: approver, decision: "approve" }),
+      ).toMatchObject({ status: "executed" });
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "records an approval attempt by an operator without the right",
+    async () => {
+      const p = await pending(67);
+      const unknown = "00000000-0000-4000-8000-000000000009";
+      for (const operatorId of [viewer, unknown]) {
+        await expect(
+          gw.decideApproval({ id: p.approvalId, operatorId, decision: "approve" }),
+        ).rejects.toBeInstanceOf(ForbiddenError);
+      }
+      expect((await row(p.approvalId))?.status).toBe("pending");
+      const refused = (await auditKinds(p.traceId)).filter((b) => b.kind === "approval.decided");
+      expect(refused).toEqual(
+        [viewer, "system"].map((operatorId) =>
+          expect.objectContaining({
+            effect: "deny",
+            ruleId: "operator.forbidden",
+            approvalId: p.approvalId,
+            actor: { type: "operator", operatorId },
+          }),
+        ),
+      );
+      expect(JSON.stringify(refused)).not.toContain(unknown);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "judges expiry on the database clock, not the process clock",
+    async () => {
+      const ask = (approvalId: string) => gw.approvalStatus({ approvalId, agentKeyId: keyId });
+      const p = await pending(68);
+      vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 60 * 60_000 });
+      try {
+        expect(await ask(p.approvalId)).toEqual({ status: "pending" });
+        const q = await pending(69);
+        const stored = (await row(q.approvalId))?.expiresAt.getTime() ?? 0;
+        expect(stored).toBeLessThan(Date.now());
+      } finally {
+        vi.useRealTimers();
+      }
     },
     TIMEOUT,
   );
