@@ -41,13 +41,18 @@ export function luhnValid(digits: string): boolean {
 
 // Leading digits that card networks issue. One number in ten passes Luhn, so without this check
 // epoch timestamps (which start with 1) and compact dates (which start with 20) read as cards.
-const CARD_PREFIX = /^(?:4|5[0-8]|6|3[04-9]|2[2-7])/;
+const CARD_PREFIX = /^(?:4|5[0-8]|6|3[04-9]|2[2-7]|8[12]|9792)/;
+// Old JCB numbers. Only with 15 digits, a length that no epoch timestamp has.
+const OLD_JCB = /^(?:1800|2131)\d{11}$/;
 
 function validCard(match: string): boolean {
   const digits = match.replace(/\D/g, "");
   if (digits.length < 13 || digits.length > 19) return false;
   // Only Visa has issued 13-digit numbers.
-  const issued = digits.length === 13 ? digits.startsWith("4") : CARD_PREFIX.test(digits);
+  const issued =
+    digits.length === 13
+      ? digits.startsWith("4")
+      : CARD_PREFIX.test(digits) || OLD_JCB.test(digits);
   return issued && luhnValid(digits);
 }
 

@@ -63,6 +63,10 @@ describe("redact on serialized tool output", () => {
       const mixed = redact(`Found 1 "order:\n${text}`, KEY).text;
       expect(JSON.parse(mixed.slice(mixed.indexOf("{")))).toEqual(expected);
     }
+    for (const lead of ["Result: ", "[1] Result: ", 'A 5" pipe:\n', 'He said "ok": ']) {
+      const inline = redact(`${lead}${JSON.stringify(value)}`, KEY).text;
+      expect(JSON.parse(inline.slice(inline.indexOf("{"))), lead).toEqual(expected);
+    }
     const float = redact('{"a":4155550123.5,"b":4155550123}', KEY).text;
     expect(JSON.parse(float)).toEqual({ a: "[PHONE_1]", b: "[PHONE_2]" });
   });

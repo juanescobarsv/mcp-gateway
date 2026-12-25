@@ -502,8 +502,8 @@ Amends ADR-151. Each row takes the global audit lock, so repeated use of a revok
 
 Context: one number in ten passes the Luhn check, so about 10% of epoch timestamps in milliseconds were redacted as cards. A placeholder in the place of a bare JSON number also made the tool output invalid JSON.
 Decision: a card must start with a prefix that card networks issue, and a 13-digit card must start with 4. Unseparated digits after a decimal point are not read as a card or a phone number. When a placeholder replaces a bare number in JSON it takes the whole number and is written as a string, also in JSON nested inside a JSON string.
-Limits: a 10-digit id with the shape of a US phone number is still redacted. A card or phone number written without separators right after a digit and a point ("2.4111...") is read as a decimal. A number inside an array of nested JSON gets no quotes.
-The four eval suites were re-run on 2026-12-24 and the counts did not change. The datasets hold no timestamps, order ids or coordinates, so these cases have unit tests and no measured rate.
+Limits: a 10-digit id with the shape of a US phone number is still redacted. A card or phone number written without separators right after a digit and a point ("2.4111...") is read as a decimal. A placeholder gets no quotes, and the JSON is then invalid, for a number inside an array of nested JSON, and for JSON that follows prose with an opening bracket and an odd number of double quotes on the same line. The prefixes cover Visa, Mastercard, American Express, Discover, Diners Club, JCB (with 1800 and 2131), UnionPay, Maestro, RuPay (with 81 and 82) and Troy (9792). Other ranges are not redacted any more, for example UATP (1), Uzcard (8600) and Humo (9860).
+The four eval suites were re-run after each change to the detectors on 2026-12-24 and the counts did not change. The datasets hold no timestamps, order ids or coordinates, so these cases have unit tests and no measured rate.
 
 ## ADR-230 A call that reached the upstream is never reported as denied (2026-12-24)
 
