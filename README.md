@@ -76,6 +76,10 @@ scripts/compose-smoke.sh
 
 To keep the stack running (file `docker-compose.yml`), copy `.env.example` to `.env`, replace every `change-me` value with a random string, set `COMPOSE_DATABASE_URL=postgres://postgres:<POSTGRES_PASSWORD>@db:5432/mcp_gateway`, then run `docker compose up`. The admin is on http://127.0.0.1:3000 and the gateway on http://127.0.0.1:8787.
 
+The database password appears in `DATABASE_URL`, `POSTGRES_PASSWORD` and `COMPOSE_DATABASE_URL`, and it must be the same in all three. Make one value that is safe inside a URL (`openssl rand -hex 24`) and use it in each; the other `change-me` values can all differ. Without Docker, it is the password of your own Postgres.
+
+Local demo login: sign in at http://127.0.0.1:3000/login as `approver@mcpgw.local` with the `SEED_APPROVER_PASSWORD` from your `.env`.
+
 Without Docker, against your own Postgres 18 (secrets from `.env`, never committed):
 
 ```
