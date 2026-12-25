@@ -44,24 +44,25 @@ flowchart LR
   RL --> PG
   C --> PG
   B -- side_effects --> PG
-  UI -- "read (mcpgw_app)" --> PG
+  UI -- "read (DATABASE_URL)" --> PG
   UI -- "decideApproval(), verifyChain()<br/>(library import)" --> APR
 ```
 
-One gateway process, one Next.js admin, one Postgres (ADR-002). The gateway core is a library; `packages/gateway` also ships the Node HTTP entry and the CLI (`serve`, `verify`, `demo`, `eval`, `bench`, `sample`). The web app imports the library to decide approvals and verify the chain, so both processes run the same code path (ADR-005). The agent-facing protocol is MCP 2025-11-25, the revision SDK 1.32.2 implements (ADR-004).
+One gateway process, one Next.js admin, one Postgres (ADR-002). The gateway core is a library; `packages/gateway` also ships the Node HTTP entry and the CLI (`serve`, `verify`, `demo`, `eval`, `bench`, `sample`). The web app imports the library to decide approvals and verify the chain, so both processes run the same code path (ADR-005). The agent-facing protocol is MCP 2025-11-25, the revision SDK 1.32.3 implements (ADR-004).
 
 ## 2. Call pipeline (tools/call)
 
 1. Authenticate: bearer token, sha256 lookup in `agent_keys`, yields `agentKeyId` and `role`. Unknown or revoked key: HTTP 401. A revoked key is audited at most once per minute (ADR-151, ADR-228).
 2. Policy: `decide(policy, role, tool, args)` returns `{effect, ruleId, reason}`. Effects: `allow`, `deny`, `needs_approval`. Unknown role or tool: deny. Tool names are matched exactly after NFC normalization; any other form is a different, unknown tool.
-3. Rate limit: in one transaction, take `pg_advisory_xact_lock(role, tool)`, count `call.decided` events with effect allow or needs_approval for the same role and tool in the window, append `call.decided` (ADR-011).
+3. Rate limit and decision record, in one transaction. If the rule has a rate limit: take `pg_advisory_xact_lock(role, tool)`, count `call.decided` events with effect allow or needs_approval for the same role and tool in the window, and deny over the limit. Every decision, deny included, appends `call.decided` (ADR-011).
 4. Branch:
    - deny: return an MCP error result with the rule id. No upstream call.
-   - needs_approval: insert an `approvals` row (status `pending`, args, args fingerprint), append `approval.requested`, return `{status: "pending_approval", approvalId}`. The agent polls the built-in `gateway_approval_status` tool, which returns the redacted, wrapped output once the call has executed (ADR-012, ADR-225).
+   - needs_approval: insert an `approvals` row (status `pending`, args), append `approval.requested` with the args fingerprint, return `{status: "pending_approval", approvalId}`. The agent polls the built-in `gateway_approval_status` tool, which returns the redacted, wrapped output once the call has executed (ADR-012, ADR-225).
    - allow: call the upstream tool through its MCP client.
 5. Redact the upstream text output, matching on decoded text with Unicode separators and hidden characters normalized (ADR-227): typed placeholders `[EMAIL_1]`, per-type counts, HMAC fingerprint of the redacted output (ADR-008, ADR-120).
-6. Firewall the redacted output: score and signal ids. At or above the threshold (and policy `injection: quarantine`): quarantine, and the model receives a notice with the quarantine id only. Otherwise mark hidden characters and wrap in untrusted-data delimiters (ADR-015, ADR-227).
+6. Firewall the redacted output: score and signal ids. At or above the threshold (and policy `injection: quarantine`): quarantine, and the model receives only the quarantine status, the result id and the signal ids. Otherwise mark hidden characters and wrap in untrusted-data delimiters (ADR-015, ADR-227).
 7. Store the redacted output in `tool_results` (purgeable). Append `call.completed` with counts, fingerprints, verdict and latency (total, upstream). Return.
+8. If the upstream call fails, its output is too large or cannot be screened, or step 7 cannot be recorded, the call returns `failed` with a reason that says whether it ran. `denied` is used only before the upstream call (ADR-230).
 
 tools/list returns only the tools the role may call (allow or needs_approval) plus `gateway_approval_status`.
 
@@ -69,16 +70,16 @@ tools/list returns only the tools the role may call (allow or needs_approval) pl
 
 Cross-boundary Zod schemas live in `packages/shared/src/contracts.ts` (T01). Drizzle schema and migrations live in `packages/shared/src/db` (ADR-006).
 
-| Table                | Writer                            | Mutability         | Purpose                                                                                                                        |
-| -------------------- | --------------------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
-| `operators`          | seed                              | mutable            | dashboard humans: email, scrypt hash, role `approver` or `viewer`                                                              |
-| `agent_keys`         | seed                              | mutable (revoke)   | label, policy role, sha256 token hash                                                                                          |
-| `policy_versions`    | gateway on boot                   | insert-only        | version, sha256, body jsonb                                                                                                    |
-| `audit_events`       | gateway, web (approval decisions) | append-only        | `seq`, `at`, `kind`, `actor`, `tool`, `body` (canonical JSON text), `payload` (jsonb generated from body), `prev_hash`, `hash` |
-| `approvals`          | gateway (insert), web (decide)    | state machine      | `pending -> approved -> executed or failed`, `pending -> rejected`, `pending -> expired`                                       |
-| `tool_results`       | gateway, web (approved execution) | purgeable          | redacted output, quarantined flag, signal ids, trace id                                                                        |
-| `fake.crm_customers` | seed                              | read-only to tools | synthetic PII for the crm read tool                                                                                            |
-| `fake.side_effects`  | upstream fakes                    | insert             | refunds, alerts, created issues (ADR-013)                                                                                      |
+| Table                | Writer                            | Mutability          | Purpose                                                                                                                        |
+| -------------------- | --------------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `operators`          | seed                              | mutable             | dashboard humans: email, scrypt hash, role `approver` or `viewer`                                                              |
+| `agent_keys`         | seed                              | mutable (revoke)    | label, policy role, sha256 token hash                                                                                          |
+| `policy_versions`    | gateway on boot                   | insert-only in code | version, sha256, body jsonb                                                                                                    |
+| `audit_events`       | gateway, web (approval decisions) | append-only         | `seq`, `at`, `kind`, `actor`, `tool`, `body` (canonical JSON text), `payload` (jsonb generated from body), `prev_hash`, `hash` |
+| `approvals`          | gateway (insert), web (decide)    | state machine       | `pending -> approved -> executed or failed`, `pending -> rejected`, `pending -> expired`                                       |
+| `tool_results`       | gateway, web (approved execution) | purgeable           | redacted output, quarantined flag, signal ids, trace id                                                                        |
+| `fake.crm_customers` | seed                              | read-only to tools  | synthetic PII for the crm read tool                                                                                            |
+| `fake.side_effects`  | upstream fakes                    | insert              | refunds, alerts, created issues (ADR-013)                                                                                      |
 
 Audit event body (canonical JSON, sorted keys, no raw values):
 `{v, kind, at, traceId, actor: {type: "agent", keyId, role} | {type: "operator", operatorId}, tool, effect, ruleId, argsFp, outputFp, redactions: {email, phone, ssn, card, apiKey}, injection: {score, verdict, signals}, latency: {totalMs, upstreamMs}, policy: {version, sha}, approvalId}`. Fields absent for a kind are omitted.
@@ -97,7 +98,7 @@ Audit event body (canonical JSON, sorted keys, no raw values):
 
 - Agent to gateway: everything an agent sends is untrusted; args are validated against the upstream input schema and policy constraints.
 - Upstream to model: tool output is untrusted; it is redacted, scored and wrapped before it leaves the gateway.
-- DB: migrations run as the owner role. Both services connect as `mcpgw_app`, which has `SELECT, INSERT` on `audit_events` and no `UPDATE, DELETE, TRUNCATE`; a trigger also rejects them (ADR-007). The table owner can disable the trigger. `verify` then finds partial edits, but a full rewrite with recomputed hashes or a truncated tail is found only against a head hash kept outside the database: `mcpgw verify --anchor-file` (ADR-009, ADR-224).
+- DB: migrations run as the owner role. The gateway, and the web app when it decides an approval, connect as `mcpgw_app`, which has `SELECT, INSERT` on `audit_events` and no `UPDATE, DELETE, TRUNCATE`; a trigger also rejects them (ADR-007). The role has full read and write access to the other tables. Web page reads and sign-in use `DATABASE_URL` as given: the owner in the local and compose setups, a read-only role in the public demo (ADR-170). Both processes hold the owner URL in their environment in the local and compose setups, so the grant does not protect the log from someone who controls a process. The table owner can disable the trigger. `verify` then finds partial edits, but a full rewrite with recomputed hashes or a truncated tail is found only against a head hash kept outside the database: `mcpgw verify --anchor-file` (ADR-009, ADR-224).
 - Operator to dashboard: signed session cookie, `proxy.ts` gate; approve and reject require role `approver`, checked in the library as well as the UI (ADR-014).
 
 ## 6. Measurement

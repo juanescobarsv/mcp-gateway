@@ -101,7 +101,7 @@ Sample data for an empty database (a deployed Neon database, for example): run `
 
 ## Public demo mode
 
-`PUBLIC_DEMO=1` (default off) turns the web app into a read-only viewer of the recorded sample data: no login, a persistent "Public demo: read-only, recorded data" banner, every write refused with 403 `{"error":"demo_read_only"}`, a 1 KiB body cap and a per-IP limit. The gateway service, `POST /mcp` and any model provider are not part of it. Setup for the owner: [docs/publish-demo.md](docs/publish-demo.md); design: ADR-222.
+`PUBLIC_DEMO=1` (default off) turns the web app into a read-only viewer of the recorded sample data: no login, a persistent "Public demo: read-only, recorded data" banner, every write refused with 403 `{"error":"demo_read_only"}`, a 1 KiB body cap and a per-client limit (an IPv6 /64 counts as one client; each server instance counts alone). The gateway service, `POST /mcp` and any model provider are not part of it. Setup for the owner: [docs/publish-demo.md](docs/publish-demo.md); design: ADR-222.
 
 ## 60 second demo
 
@@ -113,7 +113,7 @@ Sample data for an empty database (a deployed Neon database, for example): run `
 
 ## Metrics
 
-Every row cites the file that holds the numbers. Intervals are Wilson 95% unless stated. Runs are from 2026-12-01 unless a row gives another date. The CI runs named inside `docs/results/*.txt`, and commit hashes in older docs, belong to the original archive and cannot be opened here. The latest public CI run on `main` checked for this table is [47914624059](https://github.com/juanescobarSV/mcp-gateway/actions/runs/47914624059) (2026-12-07); it measured added latency p95 of 2.66 to 3.43 ms sequential and 16.30 to 18.67 ms at concurrency 10.
+Every row cites the file that holds the numbers. Intervals are Wilson 95% unless stated. Runs are from 2026-12-01 unless a row gives another date. The CI runs named inside `docs/results/*.txt`, and commit hashes in older docs, belong to the original archive and cannot be opened here. The latest public CI run on `main` checked for this table is [51727119275](https://github.com/juanescobarSV/mcp-gateway/actions/runs/51727119275) (2026-12-24); it measured added latency p95 of 4.17 to 5.18 ms sequential and 25.54 to 32.45 ms at concurrency 10.
 
 | Metric                                             | Value                                         | n                                        | Spread or interval                       | Source                                                            | Reproduce                                                                                                        |
 | -------------------------------------------------- | --------------------------------------------- | ---------------------------------------- | ---------------------------------------- | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
@@ -159,7 +159,7 @@ This repo was built by coding agents working from a plan, one task per branch an
 - At the v1.0.0 release, 2026-12-01: 31 agent-authored pull requests, 25 merged and 6 closed unmerged and rebuilt. By 2026-12-02, 29 were merged.
 - 38 review submissions as of PR 33.
 - The plan has 19 tasks in 7 waves. Wave 1 ran six workers in parallel.
-- 110 ADRs in [docs/decisions.md](docs/decisions.md).
+- 115 ADRs (2026-12-24) in [docs/decisions.md](docs/decisions.md).
 - Caught in review: the first tuning commit on the PII and injection rules matched four held-out groups and no dev case, so the first held-out run was contaminated; the rules were removed and the split was run again once (PR 13, ADR-196). Reviewers also found regular-expression denial of service in the injection signals (PR 5: one 100 kB input ran past 40 s) and in the redactor lookbehinds (PR 13); both were bounded and a test now runs a 100 kB adversarial string. PR 12's eval runner had no attack set, so PR 13 replaced it (ADR-199). A caller-supplied tool name reached the audit body unbounded (PR 26).
 - The human decided scope, approved the deployment step and published the repository and the read-only demo.
 
@@ -168,6 +168,7 @@ This repo was built by coding agents working from a plan, one task per branch an
 - The `claude-cli` classifier ran once and failed with "Credit balance is too low", so it has no score. Re-run it when there is credit.
 - Upstream tools are fakes. Real integrations would need their own auth and error handling.
 - A full rewrite or tail truncation of the audit log is only caught against an anchor from outside the database, and rows added after the last saved anchor are not covered (ADR-009, ADR-224).
+- The gateway and the admin both receive the owner `DATABASE_URL`. The gateway connects as `mcpgw_app`, and so does the admin when it decides an approval, but admin page reads and sign-in use `DATABASE_URL` as given. Outside the public demo, which has a read-only role, whoever controls either process has the owner credentials. Next step: give the services only the app role URL.
 - The firewall needs a stronger detector than heuristics for paraphrased and multilingual attacks.
 
 ## Pull request history
