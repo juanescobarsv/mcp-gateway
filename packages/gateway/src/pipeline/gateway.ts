@@ -48,7 +48,8 @@ export async function createGateway(config: GatewayConfig): Promise<Gateway> {
       const client = await upstream.connect();
       clients.push(client);
       for (const tool of (await client.listTools()).tools) {
-        if (!TOOL_FORMAT.test(tool.name)) throw new Error(`invalid upstream tool name ${tool.name}`);
+        if (!TOOL_FORMAT.test(tool.name))
+          throw new Error(`invalid upstream tool name ${tool.name}`);
         if (tools.has(tool.name)) throw new Error(`duplicate upstream tool ${tool.name}`);
         tools.set(tool.name, client);
         catalog.push(tool);

@@ -15,11 +15,13 @@ const BACKEND_EXIT_TIMEOUT_MS = 10_000;
 async function waitForBackendsToExit(admin: pg.Client, database: string) {
   const deadline = Date.now() + BACKEND_EXIT_TIMEOUT_MS;
   for (;;) {
-    const r = await admin.query("SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = $1", [
-      database,
-    ]);
+    const r = await admin.query(
+      "SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = $1",
+      [database],
+    );
     if (r.rows[0].n === 0) return;
-    if (Date.now() > deadline) throw new Error(`${r.rows[0].n} backends still connected to ${database}`);
+    if (Date.now() > deadline)
+      throw new Error(`${r.rows[0].n} backends still connected to ${database}`);
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
 }

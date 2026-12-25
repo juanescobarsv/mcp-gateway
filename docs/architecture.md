@@ -69,16 +69,16 @@ tools/list returns only the tools the role may call (allow or needs_approval) pl
 
 Cross-boundary Zod schemas live in `packages/shared/src/contracts.ts` (T01). Drizzle schema and migrations live in `packages/shared/src/db` (ADR-006).
 
-| Table | Writer | Mutability | Purpose |
-| --- | --- | --- | --- |
-| `operators` | seed | mutable | dashboard humans: email, scrypt hash, role `approver` or `viewer` |
-| `agent_keys` | seed | mutable (revoke) | label, policy role, sha256 token hash |
-| `policy_versions` | gateway on boot | insert-only | version, sha256, body jsonb |
-| `audit_events` | gateway, web (approval decisions) | append-only | `seq`, `at`, `kind`, `actor`, `tool`, `body` (canonical JSON text), `payload` (jsonb generated from body), `prev_hash`, `hash` |
-| `approvals` | gateway (insert), web (decide) | state machine | `pending -> approved -> executed or failed`, `pending -> rejected`, `pending -> expired` |
-| `tool_results` | gateway, web (approved execution) | purgeable | redacted output, quarantined flag, signal ids, trace id |
-| `fake.crm_customers` | seed | read-only to tools | synthetic PII for the crm read tool |
-| `fake.side_effects` | upstream fakes | insert | refunds, alerts, created issues (ADR-013) |
+| Table                | Writer                            | Mutability         | Purpose                                                                                                                        |
+| -------------------- | --------------------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| `operators`          | seed                              | mutable            | dashboard humans: email, scrypt hash, role `approver` or `viewer`                                                              |
+| `agent_keys`         | seed                              | mutable (revoke)   | label, policy role, sha256 token hash                                                                                          |
+| `policy_versions`    | gateway on boot                   | insert-only        | version, sha256, body jsonb                                                                                                    |
+| `audit_events`       | gateway, web (approval decisions) | append-only        | `seq`, `at`, `kind`, `actor`, `tool`, `body` (canonical JSON text), `payload` (jsonb generated from body), `prev_hash`, `hash` |
+| `approvals`          | gateway (insert), web (decide)    | state machine      | `pending -> approved -> executed or failed`, `pending -> rejected`, `pending -> expired`                                       |
+| `tool_results`       | gateway, web (approved execution) | purgeable          | redacted output, quarantined flag, signal ids, trace id                                                                        |
+| `fake.crm_customers` | seed                              | read-only to tools | synthetic PII for the crm read tool                                                                                            |
+| `fake.side_effects`  | upstream fakes                    | insert             | refunds, alerts, created issues (ADR-013)                                                                                      |
 
 Audit event body (canonical JSON, sorted keys, no raw values):
 `{v, kind, at, traceId, actor: {type: "agent", keyId, role} | {type: "operator", operatorId}, tool, effect, ruleId, argsFp, outputFp, redactions: {email, phone, ssn, card, apiKey}, injection: {score, verdict, signals}, latency: {totalMs, upstreamMs}, policy: {version, sha}, approvalId}`. Fields absent for a kind are omitted.

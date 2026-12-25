@@ -45,26 +45,26 @@ Test the affected package per task; run the full suite once per wave.
 
 ## Tasks
 
-| ID | Title | Wave | Deps |
-| --- | --- | --- | --- |
-| T01 | Foundation A: schema, contracts, CI, seed, logging | 0 | none |
-| T02 | Foundation B: operator auth, app shell, UI primitives | 1 | T01 |
-| T03 | Policy engine and policy tests | 1 | T01 |
-| T04 | Audit chain: append, DB guard, verify | 1 | T01 |
-| T05 | PII redactor | 1 | T01 |
-| T06 | Injection firewall and optional classifier | 1 | T01 |
-| T07 | Upstream fakes and contract tests | 1 | T01 |
-| T08 | Call pipeline | 2 | T03-T07 |
-| T09 | Live calls feed and audit browser | 2 | T02, T04 |
-| T10 | PII and injection eval suites | 2 | T05, T06 |
-| T11 | MCP server, agent auth, approval status tool | 3 | T08 |
-| T12 | Approval service | 3 | T08 |
-| T13 | Redaction view | 3 | T02, T08 |
-| T14 | Demo agent (replay and claude-cli) | 4 | T11, T12 |
-| T15 | Approval queue and policies pages | 4 | T02, T03, T12 |
-| T16 | RBAC, tamper and latency suites | 4 | T04, T11, T12 |
-| T17 | Docker Compose, clean-checkout smoke | 4 | T02, T11, T12 |
-| T18 | E2E flows 1 to 3 | 5 | T09, T13, T14, T15 |
-| T19 | README, metrics, protected deploy | 6 | T10, T16, T17, T18 |
+| ID  | Title                                                 | Wave | Deps               |
+| --- | ----------------------------------------------------- | ---- | ------------------ |
+| T01 | Foundation A: schema, contracts, CI, seed, logging    | 0    | none               |
+| T02 | Foundation B: operator auth, app shell, UI primitives | 1    | T01                |
+| T03 | Policy engine and policy tests                        | 1    | T01                |
+| T04 | Audit chain: append, DB guard, verify                 | 1    | T01                |
+| T05 | PII redactor                                          | 1    | T01                |
+| T06 | Injection firewall and optional classifier            | 1    | T01                |
+| T07 | Upstream fakes and contract tests                     | 1    | T01                |
+| T08 | Call pipeline                                         | 2    | T03-T07            |
+| T09 | Live calls feed and audit browser                     | 2    | T02, T04           |
+| T10 | PII and injection eval suites                         | 2    | T05, T06           |
+| T11 | MCP server, agent auth, approval status tool          | 3    | T08                |
+| T12 | Approval service                                      | 3    | T08                |
+| T13 | Redaction view                                        | 3    | T02, T08           |
+| T14 | Demo agent (replay and claude-cli)                    | 4    | T11, T12           |
+| T15 | Approval queue and policies pages                     | 4    | T02, T03, T12      |
+| T16 | RBAC, tamper and latency suites                       | 4    | T04, T11, T12      |
+| T17 | Docker Compose, clean-checkout smoke                  | 4    | T02, T11, T12      |
+| T18 | E2E flows 1 to 3                                      | 5    | T09, T13, T14, T15 |
+| T19 | README, metrics, protected deploy                     | 6    | T10, T16, T17, T18 |
 
 Acceptance criteria per task: `docs/plan.md`.

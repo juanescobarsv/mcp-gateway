@@ -31,6 +31,7 @@ jobs:
       - uses: actions/setup-node@v7
         with: { node-version: lts/*, cache: pnpm }
       - run: pnpm install --frozen-lockfile
+      - run: pnpm format:check
       - run: pnpm db:setup
       - run: pnpm db:seed
       - run: pnpm typecheck

@@ -448,8 +448,10 @@ describe.skipIf(!dbAvailable)("audit chain on Postgres", () => {
         expect(argError).toBe(3);
         expect(errors).toEqual(["error: ZodError"]);
         expect(await main(["verify", "--anchor"], env, () => undefined)).toBe(3);
-        const dbError = await main(["verify"], { DATABASE_URL: "postgres://x:y@127.0.0.1:1/z" }, (l) =>
-          errors.push(l),
+        const dbError = await main(
+          ["verify"],
+          { DATABASE_URL: "postgres://x:y@127.0.0.1:1/z" },
+          (l) => errors.push(l),
         );
         expect(dbError).toBe(3);
         expect(await main(["nope"], env)).toBe(2);
@@ -499,9 +501,9 @@ describe.skipIf(!dbAvailable)("audit chain on Postgres", () => {
         expect(await verify("--anchor-file", file)).toBe(1);
         expect(out.at(-1)).toBe("TAMPERED first bad seq=7: anchor hash mismatch");
         expect(readFileSync(file, "utf8")).toBe(saved);
-        await expect(
-          verify("--anchor-file", file, "--anchor", saved.trim()),
-        ).rejects.toThrow("only one of");
+        await expect(verify("--anchor-file", file, "--anchor", saved.trim())).rejects.toThrow(
+          "only one of",
+        );
         rmSync(dir, { recursive: true });
       },
       TIMEOUT,
