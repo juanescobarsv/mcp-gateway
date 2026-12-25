@@ -71,10 +71,16 @@ Eval-only: `mcpgw serve` always uses the heuristic, and no setting switches the 
 
 Not measured. The run on 2026-12-01 used `ANTHROPIC_API_KEY_DEMO` from `.env` with `--classifier claude-cli` on the dev split. It returned `classifierErrors=351` of 351, and the CLI reported "Credit balance is too low". The runner marked the run invalid and exited 1. The classifier falls back to the heuristic score on error, so that run's metrics equal the heuristic's, and it is not reported as a classifier score. The model routing and prompt were left unchanged because no measurement could support a change. The CLI now runs with `--tools ""` and `--strict-mcp-config`, in an empty temp directory, with an allowlisted environment and a 64 KB stdout cap (ADR-198). Re-run the command above once the key has credit.
 
+## Serialized input
+
+Added 2026-12-24 (ADR-227). The cases are plain strings, but the pipeline screens serialized tool output, where a line break is an escape sequence. The scores did not show that detectors behaved differently on that form. Tests now require the same redaction counts for every PII dev record, and the same verdict for every injection dev case, plain and as a JSON field (`redact/serialized.test.ts`, `firewall/serialized.test.ts`).
+
+All four suites were re-run on 2026-12-24 after the change. The four result files came out byte-identical, so every table above still holds. The change was driven by a security review, not by eval output, and no rule was tuned on either split. The datasets hold no Unicode look-alike separators or tag characters, so those cases have unit tests and no measured rate.
+
 ## CI gate
 
 The `evals` job in `.github/workflows/ci.yml` runs both dev suites against `evals/baseline.json`. PR 13 shows the job failing on commit 221783f, which disabled the card detector, and passing again after the revert.
 
 ## Held-out record
 
-The held-out split ran once for each suite after the final detector and signal tuning (72f998f, ADR-196), on 2026-12-01. The contaminated first run is void. The results are in `packages/gateway/evals/results/pii-heldout-regex.json` and `injection-heldout-heuristic.json`, merged in f64dd9e (PR 13). The tables above cite those files. Later PRs (T19 included) did not change the detectors, the signals or the dataset, and no held-out run was used for a change after the single run. An outside audit re-ran both held-out suites on 2026-12-24 and got the same counts; nothing was tuned. The `dataset.test.ts` hashes pin the held-out files, so a changed file fails the test. The CI gate never runs held-out (ADR-197).
+The held-out split ran once for each suite after the final detector and signal tuning (72f998f, ADR-196), on 2026-12-01. The contaminated first run is void. The results are in `packages/gateway/evals/results/pii-heldout-regex.json` and `injection-heldout-heuristic.json`, merged in f64dd9e (PR 13). The tables above cite those files. Later PRs up to ADR-226 did not change the detectors, the signals or the dataset. ADR-227 changed the detectors and the signals; held-out was run once after it, with identical results. No held-out run was used for a change after the single run. An outside audit re-ran both held-out suites on 2026-12-24 and got the same counts; nothing was tuned. The `dataset.test.ts` hashes pin the held-out files, so a changed file fails the test. The CI gate never runs held-out (ADR-197).
