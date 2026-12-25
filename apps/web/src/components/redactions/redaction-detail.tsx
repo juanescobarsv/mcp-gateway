@@ -15,7 +15,10 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 
 function RedactedOutput({ output }: { output: string }) {
   return (
-    <Panel title="Redacted output" meta="Raw values are never stored or shown">
+    <Panel
+      title="Redacted output"
+      meta="Detected values are replaced before storage. Undetected ones can remain."
+    >
       <pre className="font-mono text-sm break-words whitespace-pre-wrap">
         {splitPlaceholders(output).map((part, i) =>
           part.placeholder ? (
