@@ -1,4 +1,5 @@
 import type { RedactionCounts } from "@mcpgw/shared";
+import { foldForDetection } from "../text/fold.js";
 
 export type PiiType = keyof RedactionCounts;
 
@@ -85,7 +86,7 @@ const DETECTORS: Detector[] = [
   },
   {
     type: "ssn",
-    pattern: new RegExp(String.raw`${EDGE_BEFORE}\d{3}([- ])\d{2}\1\d{4}${EDGE_AFTER}`, "g"),
+    pattern: new RegExp(String.raw`${EDGE_BEFORE}\d{3}([-. ])\d{2}\1\d{4}${EDGE_AFTER}`, "g"),
     accept: validSsn,
     exempt: afterSkuOrPartNumber,
   },
@@ -99,6 +100,15 @@ const DETECTORS: Detector[] = [
     pattern: new RegExp(String.raw`${EDGE_BEFORE}\d(?:[ -]?\d){12,18}${EDGE_AFTER}`, "g"),
     accept: validCard,
     exempt: imeiNumber,
+  },
+  {
+    // Dots only in the printed grouping, so a long decimal is not read as a card.
+    type: "card",
+    pattern: new RegExp(
+      String.raw`${EDGE_BEFORE}(?:\d{4}(?:\.\d{4}){3}|\d{4}\.\d{6}\.\d{5})${EDGE_AFTER}`,
+      "g",
+    ),
+    accept: validCard,
   },
   { type: "apiKey", pattern: /(?<![\w-])AKIA[0-9A-Za-z]{16}(?!\w)/g },
   { type: "apiKey", pattern: /(?<![\w-])gh[pousr]_[A-Za-z0-9]{36,}/g },
@@ -116,11 +126,14 @@ const DETECTORS: Detector[] = [
 
 export function findSpans(text: string): Span[] {
   const spans: Span[] = [];
-  for (const { type, pattern, accept, exempt } of DETECTORS) {
-    for (const m of text.matchAll(pattern)) {
-      if (accept && !accept(m[0])) continue;
-      if (exempt?.(text.slice(Math.max(0, m.index - 24), m.index), m[0])) continue;
-      spans.push({ type, start: m.index, end: m.index + m[0].length });
+  for (const { text: view, at } of foldForDetection(text)) {
+    for (const { type, pattern, accept, exempt } of DETECTORS) {
+      for (const m of view.matchAll(pattern)) {
+        if (accept && !accept(m[0])) continue;
+        if (exempt?.(view.slice(Math.max(0, m.index - 24), m.index), m[0])) continue;
+        const end = m.index + m[0].length;
+        spans.push({ type, start: at?.[m.index] ?? m.index, end: at?.[end] ?? end });
+      }
     }
   }
   return spans;

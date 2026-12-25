@@ -1,5 +1,5 @@
 import { and, count, desc, eq, gt, inArray, lte, max, ne, or, sql } from "drizzle-orm";
-import { redact } from "@mcpgw/gateway";
+import { redact, revealHidden } from "@mcpgw/gateway";
 import { schema, type Db } from "@mcpgw/shared";
 
 export const QUARANTINE_WINDOW_MS = 15 * 60_000;
@@ -44,19 +44,9 @@ export function ageLabel(from: Date, now: Date): string {
   return `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
 }
 
-const redactLeaves = (value: unknown, hmacKey: string): unknown => {
-  if (typeof value === "string") return redact(value, hmacKey).text;
-  if (Array.isArray(value)) return value.map((v) => redactLeaves(v, hmacKey));
-  if (value && typeof value === "object") {
-    return Object.fromEntries(
-      Object.entries(value).map(([k, v]) => [redact(k, hmacKey).text, redactLeaves(v, hmacKey)]),
-    );
-  }
-  return value;
-};
-
+/** Serialized first, so a field name still gives context to its value ("ssn": "219099999"). */
 export const redactArgs = (value: unknown, hmacKey: string): string =>
-  JSON.stringify(redactLeaves(value, hmacKey));
+  revealHidden(redact(JSON.stringify(value), hmacKey).text);
 
 export async function listApprovals(
   db: Db,
