@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   AuditBodySchema,
   type AuditBody,
+  type CallResult,
   type Decision,
   type InjectionVerdict,
   type RedactionCounts,
@@ -25,8 +26,9 @@ export interface StoredEvent {
 
 export interface CallRow {
   seq: number;
-  at: string;
-  kind: AuditBody["kind"];
+  /** Null for a row whose body cannot be read. */
+  at: string | null;
+  kind: AuditBody["kind"] | "unreadable";
   agent: string;
   role: string | null;
   tool: string | null;
@@ -38,6 +40,7 @@ export interface CallRow {
 }
 
 export interface AuditDetail extends CallRow {
+  outcome: CallResult | null;
   traceId: string | null;
   argsFp: string | null;
   outputFp: string | null;
@@ -48,15 +51,39 @@ export interface AuditDetail extends CallRow {
   prevHash: string;
 }
 
-export function parseEvent(row: StoredEvent): AuditDetail | null {
+/** The row an investigator needs most is the one that cannot be read, so it is shown as such. */
+const unreadable = ({ seq, hash, prevHash }: StoredEvent): AuditDetail => ({
+  seq,
+  at: null,
+  kind: "unreadable",
+  agent: "-",
+  role: null,
+  tool: null,
+  effect: null,
+  ruleId: null,
+  outcome: null,
+  redactions: null,
+  injection: null,
+  latencyMs: null,
+  traceId: null,
+  argsFp: null,
+  outputFp: null,
+  policySha: null,
+  policyVersion: null,
+  approvalId: null,
+  hash,
+  prevHash,
+});
+
+export function parseEvent(row: StoredEvent): AuditDetail {
   let json: unknown;
   try {
     json = JSON.parse(row.body);
   } catch {
-    return null;
+    return unreadable(row);
   }
   const parsed = AuditBodySchema.safeParse(json);
-  if (!parsed.success) return null;
+  if (!parsed.success) return unreadable(row);
   const b = parsed.data;
   return {
     seq: row.seq,
@@ -67,6 +94,7 @@ export function parseEvent(row: StoredEvent): AuditDetail | null {
     tool: b.tool ?? null,
     effect: b.effect ?? null,
     ruleId: b.ruleId ?? null,
+    outcome: b.outcome ?? null,
     redactions: b.redactions ?? null,
     injection: b.injection ?? null,
     latencyMs: b.latency?.totalMs ?? null,
@@ -81,8 +109,7 @@ export function parseEvent(row: StoredEvent): AuditDetail | null {
   };
 }
 
-export const parseEvents = (rows: readonly StoredEvent[]): AuditDetail[] =>
-  rows.flatMap((r) => parseEvent(r) ?? []);
+export const parseEvents = (rows: readonly StoredEvent[]): AuditDetail[] => rows.map(parseEvent);
 
 export function toCallRow(d: AuditDetail): CallRow {
   return {

@@ -11,7 +11,7 @@ import { heuristicClassifier, UNTRUSTED_OPEN, type Classifier } from "../firewal
 import { loadPolicy, type PolicyFile } from "../policy/index.js";
 import { createUpstreams } from "../upstreams/index.js";
 import { inMemoryUpstream, text } from "../upstreams/types.js";
-import { createGateway, type Gateway } from "./gateway.js";
+import { GatewayClosingError, createGateway, type Gateway } from "./gateway.js";
 import { RATE_LOCK_NAMESPACE, executeCall, recentCalls } from "./pipeline.js";
 
 const TIMEOUT = 30_000;
@@ -732,6 +732,46 @@ describe.skipIf(!dbAvailable)("call pipeline on Postgres", () => {
   );
 
   it(
+    "stops waiting for a hung call at the drain deadline and takes no new work",
+    async () => {
+      let finish = (): void => undefined;
+      const hung = new Promise<void>((resolve) => (finish = resolve));
+      let entered = (): void => undefined;
+      const started = new Promise<void>((resolve) => (entered = resolve));
+      const server = new McpServer({ name: "hung", version: "0.0.0" });
+      server.registerTool("tickets_get", { inputSchema: { id: z.string() } }, async () => {
+        entered();
+        await hung;
+        return text("ok");
+      });
+      const g = await createGateway({
+        db: t.app.db,
+        policy,
+        policySha: sha,
+        upstreams: [inMemoryUpstream("hung", server)],
+        hmacKey,
+        logger,
+      });
+      const ticket = { agentKeyId: keyId, role: "support", tool: "tickets_get", args: { id: "1" } };
+      try {
+        const first = g.handleCall(ticket);
+        await started;
+        expect(await g.drain(50)).toBe(1);
+        const rows = (await events()).length;
+        await expect(g.handleCall(ticket)).rejects.toBeInstanceOf(GatewayClosingError);
+        expect(await events()).toHaveLength(rows);
+        finish();
+        expect(await g.drain(5000)).toBe(0);
+        expect((await first).status).toBe("completed");
+      } finally {
+        finish();
+        await g.close();
+      }
+    },
+    TIMEOUT,
+  );
+
+  it(
     "records the completion when the audit log is busy for longer than one lock timeout",
     async () => {
       const client = await t.owner.pool.connect();
@@ -778,6 +818,16 @@ describe.skipIf(!dbAvailable)("call pipeline on Postgres", () => {
         const plan = rows.map((r) => r["QUERY PLAN"]).join("\n");
         expect(plan).toContain("audit_events_pkey");
         expect(plan).not.toContain("Seq Scan on audit_events");
+        // 13 rows a second for 100 s, oldest first, half a second away from the window edge.
+        await client.query(`
+          insert into audit_events (seq, at, kind, actor, tool, body, prev_hash, hash)
+          select (select max(seq) from audit_events) + i,
+            now() - ((1300 - i) / 13) * interval '1 second' - interval '0.5 second',
+            'call.decided', 'a', 'probe', '{"effect":"allow","actor":{"role":"ops"}}', '', ''
+          from generate_series(1, 1300) i`);
+        const probe = t.owner.db.select({ n: count() }).from(recentCalls("ops", "probe")).toSQL();
+        const counted = await client.query<{ count: string }>(probe.sql, probe.params);
+        expect(Number(counted.rows[0]?.count)).toBe(60 * 13);
       } finally {
         await client.query("rollback");
         client.release();

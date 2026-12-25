@@ -2,7 +2,13 @@ import { randomBytes } from "node:crypto";
 import { resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
-import { createGateway, createUpstreams, loadPolicy, type Gateway } from "@mcpgw/gateway";
+import {
+  bootstrapPolicy,
+  createGateway,
+  createUpstreams,
+  loadPolicy,
+  type Gateway,
+} from "@mcpgw/gateway";
 import { append } from "@mcpgw/gateway/audit";
 import { schema, seedFakes } from "@mcpgw/shared";
 import { createTestDb, dbAvailable, type TestDb } from "@mcpgw/test-db";
@@ -86,6 +92,7 @@ describe.skipIf(!dbAvailable)("approval queue on Postgres", () => {
     riskyId = keys.find((k) => k.label === "risky")?.id ?? "";
     calmId = keys.find((k) => k.label === "calm")?.id ?? "";
     const { policy, sha } = loadPolicy(POLICY_PATH);
+    await bootstrapPolicy(t.app.db, policy, sha);
     gateway = await createGateway({
       db: t.app.db,
       policy,

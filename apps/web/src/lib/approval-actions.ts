@@ -36,6 +36,10 @@ const FAILURES = {
     503,
     "The approved call ran or may have run, but the result was not recorded. Check the target system before asking for it again.",
   ],
+  config_mismatch: [
+    503,
+    "This admin runs with a different policy or key than the gateway. Restart it with the gateway's settings, then decide again.",
+  ],
 } as const;
 
 export async function decideApprovalAction(

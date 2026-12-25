@@ -114,6 +114,16 @@ export const AUDIT_KINDS = [
   "anchor",
 ] as const;
 
+/** What became of a call after the decision. `unknown` means that no process recorded a result. */
+export const CallResultSchema = z.enum([
+  "completed",
+  "quarantined",
+  "failed",
+  "not_sent",
+  "unknown",
+]);
+export type CallResult = z.infer<typeof CallResultSchema>;
+
 export const AuditBodySchema = z.object({
   v: z.literal(1),
   kind: z.enum(AUDIT_KINDS),
@@ -126,6 +136,7 @@ export const AuditBodySchema = z.object({
   tool: z.string().optional(),
   effect: DecisionSchema.optional(),
   ruleId: z.string().optional(),
+  outcome: CallResultSchema.optional(),
   argsFp: z.string().optional(),
   outputFp: z.string().optional(),
   redactions: RedactionCountsSchema.optional(),

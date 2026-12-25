@@ -1,6 +1,12 @@
 import { resolve } from "node:path";
 import { z } from "zod";
-import { createGateway, createUpstreams, loadPolicy, type Gateway } from "@mcpgw/gateway";
+import {
+  assertAppRole,
+  createGateway,
+  createUpstreams,
+  loadPolicy,
+  type Gateway,
+} from "@mcpgw/gateway";
 import { assertWritable } from "./demo";
 import { createDb, DbEnvSchema, readEnv } from "@mcpgw/shared";
 
@@ -36,7 +42,8 @@ export function getGateway(): Promise<Gateway> {
   cached ??= (async () => {
     const env = readEnv(GatewayEnvSchema);
     const { policy, sha } = loadPolicy(env.POLICY_PATH ?? DEFAULT_POLICY);
-    const { db } = createDb(appDatabaseUrl(env.DATABASE_URL, env.APP_DB_PASSWORD));
+    const { db, pool } = createDb(appDatabaseUrl(env.DATABASE_URL, env.APP_DB_PASSWORD));
+    await assertAppRole(pool);
     return createGateway({
       db,
       policy,

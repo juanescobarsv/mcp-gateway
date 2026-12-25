@@ -7,6 +7,7 @@ import { verifyChain } from "../audit/chain.js";
 import { createTestDb, dbAvailable, type TestDb } from "../audit/test-db.js";
 import { createGateway, type Gateway } from "../pipeline/gateway.js";
 import { loadPolicy } from "../policy/index.js";
+import { bootstrapPolicy } from "../server/boot.js";
 import { createUpstreams } from "../upstreams/index.js";
 import { SAMPLE_FLOWS, runSample } from "./sample.js";
 import { loadScript } from "../demo/script.js";
@@ -38,6 +39,7 @@ describe.skipIf(!dbAvailable)("sample data through the in-process gateway", () =
       .insert(schema.operators)
       .values({ email: "approver@sample.test", passwordHash: "x", role: "approver" });
     const { policy, sha } = loadPolicy(POLICY_PATH);
+    await bootstrapPolicy(t.app.db, policy, sha);
     gw = await createGateway({
       db: t.app.db,
       policy,

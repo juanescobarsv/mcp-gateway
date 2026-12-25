@@ -17,6 +17,7 @@ const detail = (seq: number, over: Partial<AuditDetail> = {}): AuditDetail => ({
   tool: "tickets_get",
   effect: "allow",
   ruleId: "r1",
+  outcome: "quarantined",
   redactions: { email: 2, phone: 0, ssn: 0, card: 0, apiKey: 0 },
   injection: { score: 0.9, verdict: "quarantined", signals: ["override"] },
   latencyMs: 9,

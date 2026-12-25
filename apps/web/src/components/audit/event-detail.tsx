@@ -12,13 +12,14 @@ const Mono = ({ value }: { value: string | number | null }) =>
 
 export function EventDetail({ event: e, actions }: { event: AuditDetail; actions?: ReactNode }) {
   const rows: [string, ReactNode][] = [
-    ["Time", <Mono key="t" value={`${e.at.slice(0, 10)} ${timeOf(e.at)}Z`} />],
+    ["Time", <Mono key="t" value={e.at && `${e.at.slice(0, 10)} ${timeOf(e.at)}Z`} />],
     ["Kind", <Mono key="k" value={e.kind} />],
     ["Actor", <Mono key="a" value={e.agent} />],
     ["Role", e.role ?? "-"],
     ["Tool", <Mono key="tool" value={e.tool} />],
     ["Effect", <EffectPill key="e" effect={e.effect} />],
     ["Rule", <Mono key="r" value={e.ruleId} />],
+    ["Outcome", <Mono key="o" value={e.outcome} />],
     ["Trace", <Mono key="tr" value={e.traceId} />],
     ["Approval", <Mono key="ap" value={e.approvalId} />],
     ["Args fingerprint", <Mono key="af" value={e.argsFp} />],
